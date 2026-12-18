@@ -80,7 +80,7 @@ From the storefront footer, select **Employee login** and sign in through Keyclo
 
 Focused Chrome checks on the retained K3s guest verified login, a saved edit in PostgreSQL and the public product view, rollback, invalid fields and denied writes.
 
-**Verification scope.** An earlier clean baseline passed. The latest fresh run stopped before Guitar Co when the first agent stock read returned HTTP 500 after readiness. The refactored services passed focused checks on a retained K3s guest, including browser edits, an event reaching Orders without changing the order price, MCP reads and denied writes. The combined fresh run remains unverified. [See the checks and boundaries](acceptance/README.md#guitar-co).
+**Verification scope.** The clean staged package passed `LOCAL_CHROME=1 KEEP_LAB=1 ./test-e2e` on Apple Silicon in a new K3s guest. The first agent stock read returned 200. The individual and aggregate limits returned 429, and the expired token returned 401. Guitar Co passed the desktop and phone-width browser checks, employee edit and rollback, order workflow and agent renewal checks. The [quota RPC deadline](acceptance/README.md#quota-service-deadline) remains fail-closed. [See the checks and boundaries](acceptance/README.md#guitar-co).
 
 ## Original Service discovery example
 

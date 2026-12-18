@@ -13,7 +13,13 @@ for d in yaml.load_all(data.replace(b'envoyproxy/gateway:v1.10.1',b'envoyproxy/g
  if kind=='ConfigMap':
   c=yaml.safe_load(d['data']['envoy-gateway.yaml'])
   c['provider']['kubernetes']['watch']={'type':'Namespaces','namespaces':[ns]}
-  c['rateLimit']={'backend':{'type':'Redis','redis':{'url':'redis:6379'}},'failClosed':True}
+  # Allow brief quota-store delays beyond the default 20 ms RPC deadline.
+  # Wait for the same decision, never bypass the limiter or replay a request.
+  c['rateLimit']={
+      'backend':{'type':'Redis','redis':{'url':'redis:6379'}},
+      'timeout':'1s',
+      'failClosed':True,
+  }
   d['data']['envoy-gateway.yaml']=yaml.safe_dump(c)
  if kind.startswith('Cluster') and 'certgen' not in d['metadata']['name']:
   s=copy.deepcopy(d);s['kind']=kind[7:];s['metadata']['namespace']=ns

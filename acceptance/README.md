@@ -34,6 +34,12 @@ The stock image can stall before the first SSH handshake. The runner retries the
 
 The Apple Silicon profile uses K3s v1.37.4+k3s1, Ubuntu 26.04 ARM64, Samba AD DC 4.22.11 on Debian trixie, Keycloak 26.8.3, vMCP 0.81.0, Envoy Gateway 1.10.1, K3s Gateway API CRDs, Envoy 1.40.2, Envoy RLS a7a61514 and Redis 7.4.7. See isolated.yaml, packages.sh, keycloak/, vmcp.yaml and envoy/install.py for pins. PyPI transitive dependencies in the application container and Debian transitive dependencies are not fully locked. Future mirror snapshots may be needed when package versions rotate.
 
+### Quota service deadline
+
+[The gateway configuration](envoy/install.py) gives Envoy one second to obtain a quota decision. [Envoy Gateway v1.10.1 defaults to 20 ms](https://github.com/envoyproxy/gateway/blob/v1.10.1/api/v1alpha1/envoygateway_types.go). The limiter still fails closed. A missed decision returns 500, while a confirmed limit returns 429. Never automatically replay a failed call. Its quota may already have been counted.
+
+A prior clean run returned 500 on the first agent stock read. Its disposable guest had already been removed, so the precise cause is unknown. On an isolated retained guest, delaying the quota Redis by 450 ms reproduced a 500 with both a rate-limit error and an upstream timeout. After increasing the deadline, the same delay passed and a 1.5-second delay still failed closed. This was a controlled read-only MCP probe. The one-command test does not inject delays.
+
 Before quota assertions, the harness verifies wrong-audience and unauthorized requests directly against both Envoy pods, checks that an unrelated pod cannot reach FastAPI and requires a successful warm-up GET. It allows up to three warm-up attempts for transient 5xx responses. It then waits for the next quota minute and runs strict assertions without write retries. The workload used only for readiness has no write role.
 
 ## Guitar Co
