@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f9f8f4">
+  <title>Guitar Co. — The collection</title>
+  <link rel="stylesheet" href="/assets/shop.css">
+  <script defer src="/assets/shop.js"></script>
+</head>
+<body>
+<svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="heart" viewBox="0 0 24 24"><path d="M20 5.8a5.4 5.4 0 0 0-7.6 0l-.4.4-.4-.4a5.4 5.4 0 0 0-7.6 7.6l8 7.6 8-7.6a5.4 5.4 0 0 0 0-7.6Z"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+</svg>
+<header class="wrap">
+  <a id="home" class="logo" href="/">
+    <svg width="35" height="38" viewBox="0 0 36 38" fill="none" aria-hidden="true">
+      <path fill="currentColor" d="M1 12C-1 3 8 1 18 1s19 2 17 11c-2 10-11 25-17 25S3 22 1 12Z"/>
+      <path d="M9 15v5m4-9v12m5-16v21m5-17v12m4-8v5" stroke="#f9f8f4" stroke-width="2" stroke-linecap="round"/>
+    </svg>Guitar Co.
+  </a>
+  <label class="search">
+    <svg class="icon" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+    <input type="search" id="query" placeholder="Search guitars" aria-label="Search guitars" autocomplete="off" maxlength="80">
+  </label>
+  <button type="button" id="saved" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#heart"/></svg>Saved <span id="total">0</span></button>
+</header>
+<main class="wrap">
+  <section id="collection" hidden aria-label="Guitars">
+    <a class="feature" id="feature" href="/guitars/GC-01" hidden>
+      <img alt="" src="/assets/GC-01.svg" fetchpriority="high">
+      <div>
+        <p class="label"><span></span> Featured guitar</p>
+        <h1>Find your <em>sound.</em></h1>
+        <span class="see">Explore <span id="featuredName"></span> <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></span>
+      </div>
+    </a>
+    <div class="tools">
+      <div id="categories" role="group" aria-label="Filter by category"></div>
+      <label class="sort">Sort by
+        <select id="sort" aria-label="Sort guitars">
+          <option value="featured">Featured</option>
+          <option value="low">Price, low to high</option>
+          <option value="high">Price, high to low</option>
+          <option value="stock">Availability</option>
+        </select>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      </label>
+    </div>
+    <p id="summary" role="status" class="sr"></p>
+    <div class="grid" id="grid"></div>
+    <section id="empty" class="message" hidden><h2></h2><p></p><button id="reset" class="action">Show all guitars</button></section>
+  </section>
+  <section id="detail" hidden></section>
+  <section id="status" role="status" class="message">
+    <h2>Loading the collection…</h2><p></p>
+    <button class="action" id="retry" hidden>Try again</button>
+  </section>
+  <noscript>Enable JavaScript to browse the collection.</noscript>
+</main>
+<template id="card">
+  <article class="product">
+    <a class="open">
+      <div class="photo"><img alt=""><span class="badge" hidden>Sold out</span></div>
+      <div class="row"><h2></h2><span class="price"></span></div>
+      <p class="finish"></p>
+    </a>
+    <button class="favorite" type="button"><svg class="icon" aria-hidden="true"><use href="#heart"/></svg></button>
+  </article>
+</template>
+<template id="item">
+  <a class="back" href="/"><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>Back to guitars</a>
+  <article class="full">
+    <div class="photo"><img alt=""></div>
+    <div class="info">
+      <p class="label"></p><h1 tabindex="-1"></h1><p class="finish"></p>
+      <div class="purchase"><span class="price"></span><span class="stock"></span></div>
+      <button class="favorite action" type="button"><svg class="icon" aria-hidden="true"><use href="#heart"/></svg><span></span></button>
+      <h2>Specifications</h2><ul></ul>
+    </div>
+  </article>
+</template>
+<footer class="wrap"><span>Guitar Co.</span> <small>Demo collection · Prices in USD</small></footer>
+</body>
+</html>

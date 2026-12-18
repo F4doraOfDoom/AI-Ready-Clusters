@@ -1,6 +1,8 @@
 """Fixed pool, owner-bound token vending. Never accept client IDs, arbitrary roles or lifetimes."""
 from probe import check,token
 import http.server,json,sys,time
+WRITE='inventory.reserve' if '--shop' in sys.argv else 'stock.flag'
+ROLE='Reservations' if '--shop' in sys.argv else 'ChainWriters'
 class Broker:
  def __init__(self,keys):self.keys=keys;self.active={}
  def perform(self,t,action,scope):
@@ -8,19 +10,19 @@ class Broker:
   if c['azp']!='browser':raise PermissionError
   owner=c['preferred_username']
   slot={'alice':'slot-a','bob':'slot-b','casey':'slot-c'}[owner]
-  policy='stock.flag' if slot=='slot-a' else 'reads'
+  policy=WRITE if slot=='slot-a' else 'reads'
   uid=c['sub'];grant=self.active.get(uid)
   if action=='revoke':
    self.active.pop(uid,None);return {}
   if grant and time.time()>=grant[1]:
    self.active.pop(uid,None);grant=None
-  if scope!=policy or (scope=='stock.flag' and 'ChainWriters' not in c.get('groups',[])):raise PermissionError
+  if scope!=policy or (scope==WRITE and 'ChainWriters' not in c.get('groups',[])):raise PermissionError
   if action=='grant':
    if grant:raise PermissionError
    self.active[uid]=(slot,c['exp'])
   elif action!='renew' or not grant or grant[0]!=slot or time.time()>=grant[1]:raise PermissionError
   access=token(slot,self.keys[slot]);issued=check(access,'vmcp')
-  if issued['azp']!=slot or set(issued.get('groups',[]))!=({'AllReads','ChainWriters'} if scope=='stock.flag' else {'AllReads'}) or issued['exp']-issued['iat']>90:raise PermissionError
+  if issued['azp']!=slot or set(issued.get('groups',[]))!=({'AllReads',ROLE} if scope==WRITE else {'AllReads'}) or issued['exp']-issued['iat']>90:raise PermissionError
   return {'access_token':access}
 class H(http.server.BaseHTTPRequestHandler):
  def log_message(self,*args):pass

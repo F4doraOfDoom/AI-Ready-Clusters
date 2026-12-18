@@ -1,0 +1,50 @@
+[
+  {
+    "sku": "GC-01",
+    "name": "Solstice",
+    "category": "Electric",
+    "price_cents": 74900,
+    "color": "Sage Green",
+    "specs": ["Solid alder body", "Maple neck", "Two single-coil pickups", "25.5-inch scale"]
+  },
+  {
+    "sku": "GC-02",
+    "name": "Harbor",
+    "category": "Acoustic",
+    "price_cents": 48900,
+    "color": "Natural Spruce",
+    "specs": ["Dreadnought body", "Solid spruce top", "Mahogany back and sides", "25.4-inch scale"]
+  },
+  {
+    "sku": "GC-03",
+    "name": "Meridian",
+    "category": "Bass",
+    "price_cents": 89900,
+    "color": "Midnight Blue",
+    "specs": ["Four strings", "Ash body", "Two passive pickups", "34-inch scale"]
+  },
+  {
+    "sku": "GC-04",
+    "name": "Ember",
+    "category": "Electric",
+    "price_cents": 119900,
+    "color": "Cherry Red",
+    "specs": ["Hollow maple body", "Rosewood fingerboard", "Two humbuckers", "24.75-inch scale"]
+  },
+  {
+    "sku": "GC-05",
+    "name": "Meadow",
+    "category": "Acoustic",
+    "price_cents": 64900,
+    "color": "Black",
+    "specs": ["Concert body", "Cedar top", "Walnut back and sides", "24.9-inch scale"]
+  },
+  {
+    "sku": "GC-06",
+    "name": "Tidepool",
+    "category": "Bass",
+    "price_cents": 52900,
+    "color": "Amber",
+    "specs": ["Four strings", "Poplar body", "Split-coil pickup", "30-inch scale"]
+  }
+]

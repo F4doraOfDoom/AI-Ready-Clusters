@@ -35,3 +35,26 @@ The stock image can stall before the first SSH handshake. The runner retries the
 The Apple Silicon profile uses K3s v1.37.4+k3s1, Ubuntu 26.04 ARM64, Samba AD DC 4.22.11 on Debian trixie, Keycloak 26.8.3, vMCP 0.81.0, Envoy Gateway 1.10.1, K3s Gateway API CRDs, Envoy 1.40.2, Envoy RLS a7a61514 and Redis 7.4.7. See isolated.yaml, packages.sh, keycloak/, vmcp.yaml and envoy/install.py for pins. PyPI transitive dependencies in the application container and Debian transitive dependencies are not fully locked. Future mirror snapshots may be needed when package versions rotate.
 
 Before quota assertions, the harness verifies wrong-audience and unauthorized requests directly against both Envoy pods, checks that an unrelated pod cannot reach FastAPI and requires a successful warm-up GET. It allows up to three warm-up attempts for transient 5xx responses. It then waits for the next quota minute and runs strict assertions without write retries. The workload used only for readiness has no write role.
+
+## Guitar Co
+
+The default command runs the original authorization test first. Only after that passes, the same disposable guest switches from the three baseline tools to Guitar Co. Use `BASELINE_ONLY=1 ./test-e2e` for the original fixture alone. A full pass ends with `PASS baseline and Guitar Co`.
+
+Run `KEEP_LAB=1 ./test-e2e` to browse afterward. From this directory, set STATE to the printed state folder, run `./preview "$STATE"` and open http://127.0.0.1:19809 on that Mac. Stop the forward with Ctrl+C before `./cleanup "$STATE"`. Browser screenshots in evidence/ are local files. No phone access or public listener is configured.
+
+Six independent Python FastAPI deployments share source and use separate PostgreSQL 17.12 databases with distinct logins. Setup verifies all six logins and all 30 cross-database denials. RabbitMQ 4.4.2 carries events between owners. A shared non-admin vhost identity simplifies this lab, so the broker cannot enforce per-producer ownership. Use separate producer and consumer identities before trusting publishers. Delivery caches tracking reads in Redis 8.4.10, separate from Envoy counters. PostgreSQL and RabbitMQ use persistent volume claims inside the disposable VM.
+
+| System | Read | Approved writes and evidence |
+| --- | --- | --- |
+| Catalog | catalog_items | Publishes fixture prices to Orders. |
+| Orders | orders_status | orders_create starts DEMO-1 for GC-01. |
+| Inventory | inventory_items | inventory_reserve and inventory_release update available stock. |
+| Fulfillment | fulfillment_status | Consumes stock.reserved twice with the same ID and creates one pick task. |
+| Payments | payments_status | payments_authorize, payments_void, payments_capture and payments_refund exercise synthetic transitions. |
+| Delivery | delivery_status | delivery_dispatch requires a ready shipment. Repeated tracking reads verify a cache hit. |
+
+The browser reads two fixed projections for products and stock. It never calls the broker or writes orders. Playwright compares six cards with the live API at desktop and phone widths and checks navigation, search, filters and saved items. The MCP client matches the displayed SKU, checks stock moves from three to two, then verifies restoration. There is one fixed scenario per fresh VM, no card data, billing, external carriers or payment processor.
+
+The platform reads each live OpenAPI document at setup. [approved.py](shop/approved.py) selects exact method and path pairs without app annotations. [configure.py](shop/configure.py) creates six independent Streamable HTTP bindings in one adapter process. This snapshot requires redeployment on change. The original dynamic Service watcher is a separate experiment. One vMCP endpoint aggregates these bindings. All authenticated fixture users and commissioned agents can use six reads. A reservation agent cannot capture or dispatch. A designated human can create, pay and dispatch. The gateway validates the exchanged guitar-api audience for the whole sandbox and applies route-specific claims. Catalog retains the original quota profile. Other services allow 12 attempts per agent, 24 per human and 40 total per minute. The shop checks a fourth catalog attempt after renewal and independent human and second-agent access. The earlier baseline checks the aggregate ceiling across both replicas.
+
+Structured service logs carry correlation IDs across HTTP and event processing. Full tracing, resilience under store failure, production key rotation and real-world federation remain outside this test.

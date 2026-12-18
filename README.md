@@ -41,6 +41,35 @@ flowchart TD
 
 The acceptance fixture has a small explicit tool adapter. The original Service watcher and five-app OpenAPI example below are independently runnable. The lab does not require Cloudflare, a domain, or a remote account.
 
+## Guitar Co
+
+The default test runs the identity and quota checks first, then switches the disposable lab to a fictional guitar shop. Six Python FastAPI deployments expose standard OpenAPI documents. The platform selects exact operations at setup and builds one logical MCP backend per service. A single ToolHive vMCP connection gives every authenticated fixture user six reads. The reservation agent can change inventory, while only a designated human can capture a synthetic payment or dispatch an order.
+
+```mermaid
+flowchart LR
+    Web[Storefront] --> Catalog
+    Web --> Inventory
+    V[One vMCP URL] --> A[OpenAPI adapter]
+    A --> E[Envoy Gateway]
+    E --> Orders
+    E --> Inventory
+    E --> Payments
+    E --> Catalog
+    E --> Fulfillment
+    E --> Delivery
+    Inventory -->|stock.reserved| MQ[RabbitMQ]
+    MQ --> Fulfillment
+    Payments --> MQ
+    MQ --> Delivery
+    Delivery --> Redis[Tracking cache]
+```
+
+Each service owns a distinct PostgreSQL database. RabbitMQ carries state changes so retries can be tested against one pick task. Delivery uses a separate Redis cache to protect quota counters from cache eviction. The storefront reads live data and supports search, saved items and stable detail URLs. The test client places the synthetic order. There is no checkout or real payment.
+
+To keep the shop for browsing, run `KEEP_LAB=1 ./test-e2e`. Set STATE to the printed state directory and run `./acceptance/preview "$STATE"`. Open http://127.0.0.1:19809 on the same Mac. Stop the forward, then run `./acceptance/cleanup "$STATE"`.
+
+**Verification scope.** The baseline passed on a fresh GitHub archive. The shop workflow and desktop and mobile browser checks passed on that retained guest. These were staged runs. A fresh combined run and public hosting are unverified. [See the checks and boundaries](acceptance/README.md#guitar-co).
+
 ## Original Service discovery example
 
 **Zero FastAPI changes.** Keep your existing routes, decorators and OpenAPI

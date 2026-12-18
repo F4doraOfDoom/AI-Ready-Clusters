@@ -85,3 +85,20 @@ sleep 7
 stage=acceptance
 say 'Running browser, grant, MCP, authorization, quota and expiry checks'
 (cd chain && python suite.py --expiry) |tee -a "$log"
+if [[ "${BASELINE_ONLY:-}" != 1 ]];then
+ stage=guitar-data
+ say 'Guitar Co | Checking data stores, database boundaries and private services'
+ (cd shop && python infra.py deploy && python library.py && python deploy.py) |tee -a "$log"
+ stage=guitar-routing
+ say 'Guitar Co | Building six OpenAPI bindings and starting the storefront'
+ (
+  cd shop
+  trap './stop-forward' EXIT
+  ./activate
+  curl --noproxy '*' -fsS --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:19809/api/guitars >/dev/null
+  python web_check.py http://127.0.0.1:19809 "../evidence/$RUN_ID.png"
+  python warm.py
+  python acceptance.py
+ ) |tee -a "$log"
+ say 'PASS baseline and Guitar Co'
+fi

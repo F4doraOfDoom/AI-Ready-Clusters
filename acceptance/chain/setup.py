@@ -11,7 +11,9 @@ def secret(name):
  return {k:base64.b64decode(v).decode() for k,v in json.loads(run('get','secret',name,'-o','json'))['data'].items()}
 def add(kind,name,**kw):
  apply(dict(kind=kind,apiVersion='v1',metadata=dict(name=name),**kw))
-def build():
+def build(shop=False):
+ target='guitar-api' if shop else 'greenhouse'
+ write_role='Reservations' if shop else 'ChainWriters' 
  assert run('get','ns','ad-test','-o','jsonpath={.metadata.labels.lab}')==b'ad-test'
  if not run('get','secret','chain-clients','--ignore-not-found','-o','name'):
   add('Secret','chain-clients',stringData={n:secrets.token_urlsafe(35) for n in ['vmcp','slot-a','slot-b','slot-c']})
@@ -29,14 +31,14 @@ def build():
   slot=n!='vmcp'
   c=dict(clientId=n,secret=p,protocol='openid-connect',enabled=True,publicClient=False,standardFlowEnabled=False,directAccessGrantsEnabled=False,serviceAccountsEnabled=True,fullScopeAllowed=False,defaultClientScopes=['basic'],optionalClientScopes=[])
   if slot:
-   groups=['AllReads']+(['ChainWriters'] if n=='slot-a' else [])
+   groups=['AllReads']+([write_role] if n=='slot-a' else [])
    c['protocolMappers']=[audience('vmcp'),fixed('groups',json.dumps(groups),'JSON')]
   else:
    c['attributes']={'standard.token.exchange.enabled':'true','access.token.lifespan':'30'}
-   c['protocolMappers']=[audience('greenhouse'),attr('workload'),copy.deepcopy(client['protocolMappers'][-1]),copy.deepcopy(client['protocolMappers'][1])]
+   c['protocolMappers']=[audience(target),attr('workload'),copy.deepcopy(client['protocolMappers'][-1]),copy.deepcopy(client['protocolMappers'][1])]
   realm['clients'].append(c)
   realm['users'].append(dict(username='service-account-'+n,enabled=True,serviceAccountClientId=n,attributes={'workload':[n]}))
- realm['clients'].append(dict(clientId='greenhouse',protocol='openid-connect',enabled=True,bearerOnly=True))
+ realm['clients'].append(dict(clientId=target,protocol='openid-connect',enabled=True,bearerOnly=True))
  add('Secret','chain-realm',stringData={'chain-realm.json':json.dumps(realm)})
  apply(dict(apiVersion='networking.k8s.io/v1',kind='NetworkPolicy',metadata=dict(name='chain-dc'),spec={'podSelector':{'matchLabels':{'app':'dc'}},'policyTypes':['Ingress'],'ingress':[{'from':[{'podSelector':{'matchLabels':{'app':'chain'}}}],'ports':[{'port':636}]}]}))
  net,_,dep=list(yaml.safe_load_all(open('../keycloak/keycloak.yaml')))
@@ -49,5 +51,7 @@ def build():
  kc=pod['spec']['containers'][0];kc['args']=[a.replace('19800','19804') for a in kc['args']]+['--http-host=127.0.0.1']
  del kc['readinessProbe']
  pod['spec']['volumes'][1]={'name':'realm','secret':{'secretName':'chain-realm'}}
- from sidecar import attach;attach(pod,add);apply(dep)
+ from sidecar import attach
+ attach(pod,add,shop)
+ apply(dep)
 if __name__=='__main__':build()
