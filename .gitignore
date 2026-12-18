@@ -27,3 +27,6 @@
 !codex_check.py
 !catalog.html
 !preview.py
+!approvals.yaml
+!approval_test.sh
+!architecture.svg

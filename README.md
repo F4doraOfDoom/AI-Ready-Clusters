@@ -1,10 +1,16 @@
 # Auto-Kube-MCP
 From an OpenAPI service to MCP Catalog in 1 minute
 
-Connect Codex once to **one Streamable HTTP endpoint**. Five separately
-deployed FastAPI examples publish six approved tools through it. Search the
-live read-only catalog in a browser or on a phone. Cold starts depend on
-image and package downloads.
+**Zero FastAPI changes.** Keep your existing routes, decorators and OpenAPI
+document. In Kubernetes, opt in the Service and approve specific GET paths
+in a separate ConfigMap. One Codex connection discovers all six tools from
+the five examples. Cold starts depend on image and package downloads.
+
+![Five unchanged FastAPI apps serve one MCP adapter. The watcher checks Service opt-in and the platform ConfigMap approves routes. Codex calls tools and browsers read the catalog.](architecture.svg)
+
+The green arrows show client and HTTP traffic. The dashed blue arrows show
+discovery and approval. A browser can see the same active tools as Codex
+without invoking them. Neither discovery nor approval requires an Ingress.
 
 ## Run on the local K3s lab
 
@@ -63,6 +69,32 @@ this listener. It cannot invoke tools. The link uses plain HTTP, so use
 only synthetic data on a trusted LAN. Never share the link publicly.
 A firewall or Wi-Fi client isolation may prevent phone access.
 
+## How an ordinary API becomes a tool
+
+The [weather app](weather.py) has a plain FastAPI route
+
+```python
+@app.get("/forecast")
+def forecast():
+    return {"forecast": "sunny", "celsius": 23}
+```
+
+1. **Service owner** — The [weather Service](weather-service.yaml) opts in,
+   selecting named port `http` and the relative schema path `/openapi.json`.
+2. **Platform owner** — [approvals.yaml](approvals.yaml) scopes a route
+   to namespace `fastapi-mcp-demo` and Service `weather`. Its rule is
+   `{"method":"GET","path":"/forecast","tool":"forecast"}`.
+3. **Adapter** — The adapter matches the exact GET path in OpenAPI and
+   generates the tool description and input schema. Codex sees
+   `weather__forecast` even if the function or its generated operation ID
+   changes. No custom extension, hand-written ID or MCP wrapper is needed.
+
+Zero application changes assumes an existing reachable OpenAPI document
+with supported operations. This pilot deliberately restricts discovery to
+five named Services. Adding another requires platform registration in
+[policy.py](policy.py), matching [RBAC](rbac.yaml), Service metadata and
+route approvals. It does not require modifying that API.
+
 ## Architecture
 
 | Component | Responsibility |
@@ -70,28 +102,11 @@ A firewall or Wi-Fi client isolation may prevent phone access.
 | Five FastAPI apps | Own business logic and generate OpenAPI schemas. |
 | Kubernetes Services | Provide stable internal names and request enrollment with annotations. |
 | AutoKubeMCP controller | Watches approved names and grants short-lived per-Service leases. |
+| Platform approvals | Bind namespace, Service, GET path and stable tool alias outside the apps. |
 | Shared adapter | Compiles allowed GET operations to tools and translates MCP calls into HTTP. |
 | Catalog and viewer | Show active bindings and inputs. They grant no access. |
 
-```mermaid
-flowchart TB
-    C["Codex or MCP client"] -->|"tools/list and tools/call"| M
-    V["Browser or read-only phone preview"] -->|"GET catalog"| D
-    subgraph Pod["Adapter Pod"]
-        W["Watcher sidecar"] -->|"Lease per Service"| B
-        P["Platform operation and path allowlist"] --> B
-        B["Active bindings in adapter"] --> M["Shared MCP endpoint /mcp"]
-        B --> D["Read-only directory /catalog"]
-    end
-    K["Kubernetes API"] -->|"Named Service watches"| W
-    S["Five opted-in ClusterIP Services"] -.->|"Metadata"| K
-    M -->|"Approved GET"| S
-    S --> F["Inventory · Nursery · Weather · Orders · Metrics"]
-    F -->|"OpenAPI via Services"| B
-    X["Remove opt-in"] -->|"Watcher withdraws one lease"| B
-```
-
-**Text alternative.** The watcher and adapter share a Pod. Each approved
+The watcher and adapter share a Pod. Each approved
 Service has its own watch, lease and schema refresh. The adapter fetches
 OpenAPI through that Service. It uses one live table for the catalog,
 tool discovery and calls. Withdrawing inventory disables its binding,
@@ -115,12 +130,39 @@ the expected selector and origin-relative `/openapi.json`. Only the watcher
 mounts the projected API token. Endpoints are fixed by policy. Redirects
 are disabled and HTTP bodies are limited to 128 KiB.
 
-An operation needs GET, literal `x-mcp: true`, a unique operation ID within
-its spec, a supported input schema and an approved path in [policy.py](policy.py).
-Service prefixes disambiguate the two list_items operations. Missing approvals
-or schema failures close only the affected binding. Leases and snapshots
-expire after 12 seconds. Reconciliation is asynchronous. An already dispatched
-HTTP request cannot be recalled. Recreated Services matching policy re-enroll.
+Only exact GET templates from the platform ConfigMap can become tools.
+The adapter ignores operation IDs, OpenAPI server URLs and custom opt-in
+extensions. It supports primitive query and path inputs. Duplicate aliases,
+overlapping GET templates, missing approved routes and unsupported schemas
+fail closed for the affected Service. Unlisted GETs and all writes are
+excluded. The platform must review each GET for side effects.
+
+### Policy updates and revocation
+
+The deployment script applies the checked-in demo policy. To change only
+the policy, edit [approvals.yaml](approvals.yaml) and apply it separately
+
+```bash
+"${LABCTL:-../labctl}" kubectl -n fastapi-mcp-demo apply -f - < approvals.yaml
+```
+
+The adapter reads a read-only directory mount with one key per Service.
+Remove a rule to withdraw one tool, or use an empty routes array to
+withdraw the Service. Policy changes are **eventually consistent**. Wait
+for [Kubernetes volume projection](https://kubernetes.io/docs/concepts/configuration/configmap/#mounted-configmaps-are-updated-automatically)
+and schema refresh, then verify the catalog and direct calls. The 12-second
+watcher lease and schema expiry do not bound policy propagation. A kubelet
+outage can leave an old policy mounted. Service opt-out is an independent
+withdrawal mechanism. Requests already sent cannot be recalled. The
+adapter rechecks the grant and policy before returning a result.
+
+The demo assumes a trusted lab operator. The watcher Role grants no
+ConfigMap writes and the adapter has no Kubernetes API token. Anyone
+already able to modify the policy, adapter workload or source ConfigMap
+can influence exposure. In production, restrict these writes to platform
+owners through RBAC and admission controls. Keep API owners separate and
+protect Service selectors and endpoints. Use a freshness check against
+the authority if policy revocation must have a bounded deadline.
 
 This synthetic pilot trusts namespace administrators and backend identity.
 It lacks per-principal authorization, application TLS and enforced egress

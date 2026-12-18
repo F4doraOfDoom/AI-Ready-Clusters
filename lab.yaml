@@ -108,6 +108,7 @@ spec:
         - {name: deps, mountPath: /deps, readOnly: true}
         - {name: tmp, mountPath: /tmp}
         - {name: binding, mountPath: /binding, readOnly: true}
+        - {name: approvals, mountPath: /approvals, readOnly: true}
       - name: watcher
         image: python:3.12-slim
         command: ["python", "-B", "/app/watcher.py"]
@@ -123,6 +124,8 @@ spec:
         - {name: binding, mountPath: /binding}
         - {name: auth, mountPath: /var/run/demo-auth, readOnly: true}
       volumes:
+      - name: approvals
+        configMap: {name: platform-approvals, optional: true}
       - name: binding
         emptyDir: {sizeLimit: 1Mi}
       - name: auth

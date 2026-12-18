@@ -22,6 +22,7 @@ print(json.dumps({"apiVersion": "v1", "kind": "ConfigMap",
 PY
 
 kube apply -f - < rbac.yaml
+kube apply -f - < approvals.yaml
 for service in inventory nursery weather orders metrics; do
     kube apply -f - < "$service-service.yaml"
 done

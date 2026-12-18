@@ -3,7 +3,6 @@ import json
 import time
 from pathlib import Path
 import re
-from collections import Counter
 from contextlib import asynccontextmanager
 from urllib.parse import quote
 
@@ -13,12 +12,11 @@ import uvicorn
 from mcp.server.lowlevel import Server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.types import Tool
-from policy import HTTP, SERVICES, NAMESPACE, origin
+from policy import SERVICES, NAMESPACE, approvals, origin, unique
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse, HTMLResponse
 from starlette.routing import Route
 
-PATH = re.compile(r"/(?:[a-zA-Z0-9_-]+|\{[a-zA-Z_][a-zA-Z_0-9]*\})(?:/(?:[a-zA-Z0-9_-]+|\{[a-zA-Z_][a-zA-Z_0-9]*\}))*$")
 NAME = re.compile(r"[a-zA-Z_][a-zA-Z_0-9]{0,63}$")
 PRIMITIVES = {"string", "integer", "number", "boolean"}
 server = Server("garden-openapi-adapter")
@@ -33,24 +31,39 @@ def lease(service):
         return None
 
 
+def authorization(service):
+    grant = lease(service)
+    rules = approvals(service) if grant else {}
+    return (grant, rules) if rules else None
+
+
 def active(service):
-    grant, expiry, routes = snapshots.get(service, (None, 0, {}))
-    return routes if grant and grant == lease(service) and time.monotonic() < expiry else {}
+    auth, expiry, routes = snapshots.get(service, (None, 0, {}))
+    if auth and time.monotonic() < expiry and auth == authorization(service):
+        return routes
+    snapshots.pop(service, None)
+    return {}
 
 
-def compile_tools(spec, service):
-    approved = HTTP[service]
-    entries = spec["paths"]
-    names = Counter(op.get("operationId") for item in entries.values()
-                    for method, op in item.items()
-                    if method in {"get","post","put","patch","delete","head","options","trace"} and isinstance(op, dict))
+def overlaps(left, right):
+    """A parameter can match a literal from a different unapproved handler."""
+    a, b = left.split("/"), right.split("/")
+    return len(a) == len(b) and all(
+        x == y or "{" in x or "{" in y for x, y in zip(a, b)
+    )
+
+
+def compile_tools(spec, service, approved):
+    # Match the exact template. The OpenAPI operationId is not an authorization key.
     result = {}
-    for path, item in entries.items():
-        op = item.get("get", {})
-        name = op.get("operationId")
-        if (name not in approved or approved.get(name) != path or op.get("x-mcp") is not True or names[name] != 1
-            or not NAME.fullmatch(name) or not PATH.fullmatch(path) or "requestBody" in op
-            or "parameters" in item):
+    for name, path in approved.items():
+        if any(other != path and "get" in entry and overlaps(path, other)
+               for other, entry in spec["paths"].items()):
+            raise RuntimeError("Ambiguous GET template")
+        item = spec["paths"].get(path, {})
+        op = item.get("get")
+        if (not isinstance(op, dict) or not op or "requestBody" in op
+                or "parameters" in item or "$ref" in item or "$ref" in op):
             continue
         props, required, location = {}, [], {}
         for p in op.get("parameters", []):
@@ -90,9 +103,9 @@ async def call_tool(name, arguments):
     service = prefix
     if not separator or service not in SERVICES or name != qualified(service, op):
         raise ValueError("Unknown tool")
-    grant = lease(service)
+    auth = authorization(service)
     routes = active(service)
-    if not grant or op not in routes:
+    if not auth or op not in routes:
         raise ValueError("Unknown or withdrawn tool")
     tool, path, locations = routes[op]
     if not Draft202012Validator(tool.inputSchema).is_valid(arguments):
@@ -107,7 +120,7 @@ async def call_tool(name, arguments):
         else:
             query[key] = value
     try:
-        if grant != lease(service):
+        if auth != authorization(service) or active(service).get(op) != routes[op]:
             raise ValueError("Binding withdrawn")
         async with asyncio.timeout(5):
             data = await read_json(service, path, query)
@@ -115,7 +128,7 @@ async def call_tool(name, arguments):
         raise ValueError(f"Upstream returned HTTP {exc.response.status_code}") from None
     except (httpx.RequestError, ValueError, TimeoutError):
         raise ValueError("Upstream request failed") from None
-    if grant != lease(service) or not active(service):
+    if auth != authorization(service) or active(service).get(op) != routes[op]:
         raise ValueError("Binding withdrawn")
     return data
 
@@ -136,20 +149,20 @@ async def read_json(service, path, query=None):
             data.extend(chunk)
             if len(data) > 131072:
                 raise ValueError("Response too large")
-    return json.loads(data)
+    return json.loads(data, object_pairs_hook=unique)
 
 
 async def refresh(service):
     while True:
-        grant = lease(service)
-        if not grant or grant != snapshots.get(service, (None,))[0]:
+        auth = authorization(service)
+        if not auth or auth != snapshots.get(service, (None,))[0]:
             snapshots.pop(service, None)
-        if grant:
+        if auth:
             try:
                 async with asyncio.timeout(5):
-                    routes = compile_tools(await read_json(service, "/openapi.json"), service)
-                if grant == lease(service):
-                    snapshots[service] = (grant, time.monotonic() + 12, routes)
+                    routes = compile_tools(await read_json(service, "/openapi.json"), service, auth[1])
+                if auth == authorization(service):
+                    snapshots[service] = (auth, time.monotonic() + 12, routes)
             except Exception as exc:
                 snapshots.pop(service, None)
                 print(service, "unavailable:", type(exc).__name__, flush=True)

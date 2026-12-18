@@ -13,6 +13,7 @@ export LABCTL="${LABCTL:-$(cd .. && pwd)/labctl}"
 "$LABCTL" status
 ./deploy.sh
 ./test.sh
+./approval_test.sh
 ./lifecycle.sh
 ```
 
@@ -24,6 +25,19 @@ SDK client. Expect exactly five active bindings and six namespaced tools.
 Both list_items schemas must keep their own limits. All positive calls
 must match synthetic fixtures. Invalid inputs, hidden GETs, the write
 stub and out-of-policy operations must fail.
+
+Keep the five example apps free of MCP annotations and custom operation
+IDs. The Service owner opts in, while only the platform owner should
+edit approvals.yaml. Apply the demo policy only in the reserved namespace.
+The watcher Role does not grant approval edits. A deploy reapplies the demo
+policy. Do not run tests alongside other policy changes.
+
+Run approval_test.sh with the default policy. It removes GET /items/{sku}
+from platform-approvals while leaving the Service opted in. Expect five
+Services, five tools, a denied cached inventory__get_item call and a live
+inventory__list_items call. It restores all six tools and checks Pod UIDs.
+Each policy projection may take minutes. If interrupted, reapply
+approvals.yaml with the command in README.md and check ./test.sh.
 
 Run lifecycle.sh serially on this unmodified lab. It removes each required
 inventory annotation, sets a disallowed URL and deletes the example Service.
@@ -67,6 +81,6 @@ Then run
 ```
 
 Cleanup removes only the demo's six Deployments, six Services, demo-source
-ConfigMap and inventory-watcher ServiceAccount, Role and RoleBinding.
+and platform-approvals ConfigMaps and inventory-watcher ServiceAccount, Role and RoleBinding.
 Keep the namespace and unrelated resources intact. Never commit lab
 configuration, private paths, personal data or credentials.

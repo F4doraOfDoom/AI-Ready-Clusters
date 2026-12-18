@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 880" width="600" height="880" role="img" aria-labelledby="title desc">
+  <title id="title">Five FastAPI apps, one MCP connection</title>
+  <desc id="desc">Codex connects to one shared adapter. The Service watcher and a platform ConfigMap control which OpenAPI operations become tools. The browser reads the same active list. All requests to the five unchanged applications use internal Kubernetes Services.</desc>
+  <defs>
+    <linearGradient id="ink" x2="1" y2="1"><stop stop-color="#0c3334"/><stop offset="1" stop-color="#135b52"/></linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto-start-reverse"><path fill="#197468" d="M0 0 10 5 0 10Z"/></marker>
+    <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto"><path fill="#4566a2" d="M0 0 10 5 0 10Z"/></marker>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif;fill:#153e3d}
+      .title{font-size:30px;font-weight:700;letter-spacing:-.8px}
+      .label{font-size:21px;font-weight:700}
+      .body{font-size:18px}
+      .tag{font-size:15px;letter-spacing:1.7px;font-weight:700;fill:#426761}
+      .white{fill:#fff}
+      .mint{fill:#a6f3da}
+      .wire{fill:none;stroke:#197468;stroke-width:3.4;marker-end:url(#arrow)}
+      .rule{fill:none;stroke:#4566a2;stroke-width:3;stroke-dasharray:6 4;marker-end:url(#blue)}
+      .icon{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+    </style>
+  </defs>
+  <rect width="600" height="880" rx="22" fill="#f2f7f5"/>
+  <text x="26" y="37" class="tag">AUTO-KUBE-MCP</text>
+  <text x="25" y="76" class="title">Five apps. One MCP connection.</text>
+  <text x="26" y="105" class="body">Approval lives in Kubernetes. FastAPI stays unchanged.</text>
+  <g fill="#fff" stroke="#bfd6cf" stroke-width="1.5">
+    <rect x="25" y="135" width="263" height="103" rx="16"/>
+    <rect x="312" y="135" width="263" height="103" rx="16"/>
+  </g>
+  <g class="icon" color="#197468" transform="translate(45 154)">
+    <rect width="33" height="26" rx="5"/><path d="m7 7 6 6-6 6m11 0h7"/>
+  </g>
+  <g class="icon" color="#197468" transform="translate(332 154)">
+    <rect width="33" height="26" rx="5"/><path d="M0 8h33M7 14h18M7 20h12"/>
+  </g>
+  <text x="90" y="174" class="label">Codex</text>
+  <text x="45" y="211" class="body">List and call tools</text>
+  <text x="377" y="174" class="label">Browser</text>
+  <text x="332" y="211" class="body">Browse tools only</text>
+  <path class="wire" d="M156 238v46"/><path class="wire" d="M444 238v46"/>
+  <rect x="25" y="286" width="550" height="156" rx="18" fill="url(#ink)"/>
+  <g text-anchor="middle">
+    <text x="156" y="324" class="label mint">/mcp</text>
+    <text x="444" y="324" class="label mint">/catalog</text>
+    <path d="M300 304v28M49 345h502" stroke="#ffffff" stroke-opacity=".35"/>
+    <text x="300" y="383" class="title white">Shared MCP adapter</text>
+    <text x="300" y="415" class="body white">One live tool list · approved HTTP calls only</text>
+  </g>
+  <path class="rule" d="M144 486v-42"/><path class="rule" d="M456 486v-42"/>
+  <g fill="#e6edfa" stroke="#bbcae8">
+    <rect x="25" y="486" width="239" height="134" rx="15"/>
+    <rect x="336" y="486" width="239" height="134" rx="15"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="144" y="521" class="label">Service watcher</text>
+    <text x="144" y="555" class="body">Checks opt-in and</text>
+    <text x="144" y="580" class="body">renews each lease</text>
+    <text x="456" y="521" class="label">Policy ConfigMap</text>
+    <text x="456" y="555" class="body">Approves GET paths</text>
+    <text x="456" y="580" class="body">and names the tools</text>
+  </g>
+  <path class="rule" d="M144 691v-69"/>
+  <text x="26" y="655" class="body">Metadata</text>
+  <path class="wire" marker-start="url(#arrow)" d="M300 445v244"/>
+  <text x="322" y="651" class="body">OpenAPI schemas</text>
+  <text x="322" y="674" class="body">and GET requests</text>
+  <rect x="25" y="692" width="550" height="67" rx="15" fill="#cef1e3"/>
+  <text x="300" y="733" text-anchor="middle" class="label">Five internal Kubernetes Services</text>
+  <path class="wire" d="M300 759v29"/>
+  <rect x="25" y="790" width="550" height="72" rx="15" fill="#fff" stroke="#bfd6cf"/>
+  <text x="300" y="819" text-anchor="middle" class="label">FastAPI applications</text>
+  <text x="300" y="846" text-anchor="middle" class="body">Inventory · Nursery · Weather · Orders · Metrics</text>
+</svg>

@@ -19,18 +19,19 @@ EXPECTED = {
 async def main():
     base = "http://mcp-adapter:8000"
     revoked = sys.argv[1] if len(sys.argv) > 1 else None
-    expected = {k for k in EXPECTED if k.split("__")[0] != revoked}
+    expected = {k for k in EXPECTED if k.split("__")[0] != revoked and k != revoked}
     services = {k.split("__")[0] for k in expected}
-    assert len(services) == (4 if revoked else 5)
+    assert len(services) == (4 if revoked == "inventory" else 5)
     async with httpx.AsyncClient(trust_env=False, timeout=3) as http:
-        for _ in range(45):
+        for _ in range(180):
             try:
                 catalog = (await http.get(base + "/catalog")).raise_for_status().json()
             except httpx.HTTPError as exc:
                 catalog = {"error": str(exc)}
                 await asyncio.sleep(1)
                 continue
-            if {b["name"] for b in catalog["bindings"]} == services:
+            if ({b["name"] for b in catalog["bindings"]} == services
+                    and set(catalog["details"]) == expected):
                 break
             await asyncio.sleep(1)
         else:

@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-approvals
+  namespace: fastapi-mcp-demo
+data:
+  inventory: |
+    {"namespace":"fastapi-mcp-demo","service":"inventory","routes":[
+      {"method":"GET","path":"/items","tool":"list_items"},
+      {"method":"GET","path":"/items/{sku}","tool":"get_item"}
+    ]}
+  nursery: |
+    {"namespace":"fastapi-mcp-demo","service":"nursery","routes":[
+      {"method":"GET","path":"/seedlings","tool":"list_items"}
+    ]}
+  weather: |
+    {"namespace":"fastapi-mcp-demo","service":"weather","routes":[
+      {"method":"GET","path":"/forecast","tool":"forecast"}
+    ]}
+  orders: |
+    {"namespace":"fastapi-mcp-demo","service":"orders","routes":[
+      {"method":"GET","path":"/orders/{order_id}","tool":"get_order"}
+    ]}
+  metrics: |
+    {"namespace":"fastapi-mcp-demo","service":"metrics","routes":[
+      {"method":"GET","path":"/metrics","tool":"read_metrics"}
+    ]}
