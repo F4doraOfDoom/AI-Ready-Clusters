@@ -14,5 +14,11 @@ for i in {1..100};do
  sleep 2
 done
 python routing.py
+# The optional ConfigMap mount can take a kubelet sync before first login.
+for i in {1..60};do
+ if e exec deploy/guitar-catalog -c app -- test -s /trust/keys.json 2>/dev/null;then break;fi
+ sleep 2
+done
+e exec deploy/guitar-catalog -c app -- test -s /trust/keys.json
 sleep 8
 e port-forward --address=127.0.0.1 deploy/guitar-web 19809:8000 >/dev/null 2>&1 &

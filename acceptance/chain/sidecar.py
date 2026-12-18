@@ -19,7 +19,7 @@ def attach(pod,add,shop=False):
  add('ConfigMap','chain-config',data=data)
  if shop:
   import hashlib,json
-  pod['metadata']['annotations']={'shop.hash':hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest()}
+  pod['metadata']['annotations']={'shop.auth':'employee-v1','shop.hash':hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest()}
  spec=pod['spec']
  v=list(yaml.safe_load_all(open('../vmcp.yaml')))[-1]['spec']['template']['spec']
  for vol in v['volumes']:

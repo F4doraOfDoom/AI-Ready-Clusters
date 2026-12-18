@@ -19,7 +19,7 @@ lp.load_default()
 db=SamDB(session_info=system_session(),lp=lp)
 for u,p in USERS.items():
     db.newuser(u,p,surname='Synthetic',givenname=u,mailaddress=u+'@example.invalid',useusernameascn=True)
-for name,u in [('ChainWriters','alice')]:
+for name,u in [('ChainWriters','alice'),('CatalogEditors','casey')]:
     db.newgroup(name)
     db.add_remove_group_members(name,[u],True)
 """

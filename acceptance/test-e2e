@@ -97,6 +97,7 @@ if [[ "${BASELINE_ONLY:-}" != 1 ]];then
   ./activate
   curl --noproxy '*' -fsS --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:19809/api/guitars >/dev/null
   python web_check.py http://127.0.0.1:19809 "../evidence/$RUN_ID.png"
+  python employee_check.py
   python warm.py
   python acceptance.py
  ) |tee -a "$log"

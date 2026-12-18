@@ -134,7 +134,7 @@ function reset() {
 
 document.addEventListener('click', event => {
   const link = event.target.closest('a');
-  if (!link || !loaded || event.defaultPrevented || event.ctrlKey || event.metaKey ||
+  if (!link || link.pathname === '/employee' || !loaded || event.defaultPrevented || event.ctrlKey || event.metaKey ||
       event.shiftKey || event.altKey || event.button !== 0) return;
   event.preventDefault();
   if (link.id === 'home') return reset();

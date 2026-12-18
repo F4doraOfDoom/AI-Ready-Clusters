@@ -18,7 +18,7 @@ def build(shop=False):
  if not run('get','secret','chain-clients','--ignore-not-found','-o','name'):
   add('Secret','chain-clients',stringData={n:secrets.token_urlsafe(35) for n in ['vmcp','slot-a','slot-b','slot-c']})
  keys=secret('chain-clients')
- provider['subComponents']['org.keycloak.storage.ldap.mappers.LDAPStorageMapper'][-1]['config']['groups.ldap.filter']=['(cn=ChainWriters)']
+ provider['subComponents']['org.keycloak.storage.ldap.mappers.LDAPStorageMapper'][-1]['config']['groups.ldap.filter']=['(|(cn=ChainWriters)(cn=CatalogEditors))' if shop else '(cn=ChainWriters)']
  realm.update(realm='chain',accessTokenLifespan=90,users=[],ssoSessionIdleTimeout=300,ssoSessionMaxLifespan=600)
  def audience(a):return protocol(a,'oidc-audience-mapper',{'included.custom.audience':a})
  def fixed(claim,value,typ='String'):return protocol(claim,'oidc-hardcoded-claim-mapper',{'claim.name':claim,'claim.value':value,'jsonType.label':typ})
@@ -27,6 +27,11 @@ def build(shop=False):
  client['protocolMappers'].append(protocol('user','oidc-usermodel-property-mapper',{'user.attribute':'username','claim.name':'preferred_username','jsonType.label':'String'}))
  human=copy.deepcopy(client);human['clientId']='human';human['protocolMappers'][0]=audience('vmcp')
  realm['clients'].append(human)
+ if shop:
+  staff=copy.deepcopy(client)
+  staff.update(clientId='employee',redirectUris=['http://127.0.0.1:19809/employee'],webOrigins=['http://127.0.0.1:19809'])
+  staff['protocolMappers']=[audience('catalog-edit'),protocol('Catalog role','oidc-group-membership-mapper',{'claim.name':'employee_roles','full.path':'false'})]
+  realm['clients'].append(staff)
  for n,p in keys.items():
   slot=n!='vmcp'
   c=dict(clientId=n,secret=p,protocol='openid-connect',enabled=True,publicClient=False,standardFlowEnabled=False,directAccessGrantsEnabled=False,serviceAccountsEnabled=True,fullScopeAllowed=False,defaultClientScopes=['basic'],optionalClientScopes=[])

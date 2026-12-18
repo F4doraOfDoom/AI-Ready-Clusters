@@ -5,6 +5,8 @@ def route():
  verify_owner()
  jwks=httpx.get(oidc+'certs',trust_env=False).json()
  provider=dict(name='shop',issuer=issuer,audiences=['guitar-api'],localJWKS=dict(inline=json.dumps(jwks)),claimToHeaders=[dict(claim='preferred_username',header='x-verified-user'),dict(claim='sub',header='x-verified-sub')])
+ assert any(k.get('alg')=='RS256' and k.get('use')=='sig' for k in jwks['keys'])
+ put('ConfigMap','employee-trust',data={'keys.json':json.dumps(jwks)})
  users=['alice','bob','casey'];agents=['service-account-slot-'+x for x in 'abc']
  for system in systems:
   targets=[]

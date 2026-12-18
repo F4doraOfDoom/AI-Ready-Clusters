@@ -8,4 +8,13 @@ export RUN_ID="$(cat "$STATE/owner")"
 export LIMA_HOME="$STATE/vm"
 [[ -d "$LIMA_HOME/$RUN_ID" && -f "$STATE/tagged" ]]
 [[ "$(./labctl kubectl get namespace ad-test -o jsonpath='{.metadata.labels.arc-owner}')" == "$RUN_ID" ]]
-exec ./labctl kubectl -n envoy-gateway-system port-forward --address=127.0.0.1 deploy/guitar-web 19809:8000
+# Both routes are loopback-only. The viewer does not need an MCP listener.
+exec limactl shell --workdir /tmp "$RUN_ID" sudo bash -ec '
+  /usr/local/bin/kubectl -n ad-test port-forward --address=127.0.0.1 deploy/chain 19804:8080 >/dev/null &
+  issuer=$!
+  /usr/local/bin/kubectl -n envoy-gateway-system port-forward --address=127.0.0.1 deploy/guitar-web 19809:8000 >/dev/null &
+  web=$!
+  trap "kill $issuer $web 2>/dev/null || true" EXIT
+  trap "exit 0" INT TERM HUP
+  wait -n "$issuer" "$web"
+'

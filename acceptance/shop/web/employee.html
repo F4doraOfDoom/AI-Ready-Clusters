@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Employee studio · Guitar Co.</title>
+<link rel="stylesheet" href="/assets/employee.css"><script defer src="/assets/employee.js"></script>
+</head><body>
+<header><a href="/">Guitar Co.</a><a href="/">← Storefront</a></header>
+<main>
+<aside><img id="art" src="/assets/GC-01.svg" alt=""><span id="sku">GC-01</span></aside>
+<section><small>EMPLOYEE STUDIO</small>
+<h1>Catalog editor</h1>
+<p role="status" id="status">Sign in with your employee account. Only catalog editors can change names and prices.</p>
+<button id="login">Sign in with Keycloak</button>
+<form hidden>
+<label>Guitar<select id="product"></select></label>
+<label>Display name<input id="name" maxlength="60" required></label>
+<label>Price in USD<input id="price" type="number" min="0.01" max="99999.99" step="0.01" inputmode="decimal" required></label>
+<button id="save">Save changes</button>
+</form>
+<button hidden id="exit">Leave editor</button>
+</section></main></body></html>

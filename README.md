@@ -68,6 +68,14 @@ Each service owns a distinct PostgreSQL database. RabbitMQ carries state changes
 
 To keep the shop for browsing, run `KEEP_LAB=1 ./test-e2e`. Set STATE to the printed state directory and run `./acceptance/preview "$STATE"`. Open http://127.0.0.1:19809 on the same Mac. Stop the forward, then run `./acceptance/cleanup "$STATE"`.
 
+### Employee login
+
+From the storefront footer, select **Employee login** and sign in through Keycloak. The editor supports guitar names and USD prices. Casey belongs to the synthetic AD CatalogEditors group. Alice can operate the order workflow but cannot change prices. Shoppers can browse without signing in.
+
+**Samba AD → Keycloak → employee portal → FastAPI Catalog → PostgreSQL.** The portal uses authorization code with PKCE. Catalog validates the signed employee token and editor role on every write, including direct requests. The role grants no agent tools. [Demo steps and trust boundaries](acceptance/README.md#employee-catalog-access).
+
+Focused Chrome checks on the retained K3s guest verified login, a saved edit in PostgreSQL and the public product view, rollback, invalid fields and denied writes.
+
 **Verification scope.** The baseline passed on a fresh GitHub archive. The shop workflow and desktop and mobile browser checks passed on that retained guest. These were staged runs. A fresh combined run and public hosting are unverified. [See the checks and boundaries](acceptance/README.md#guitar-co).
 
 ## Original Service discovery example
