@@ -4,6 +4,13 @@ Auto-Kube-MCP turns selected FastAPI operations into MCP tools. This repository 
 
 ## Test this repo
 
+The acceptance suite lives on this feature branch. To get it from a fresh checkout, run
+
+```sh
+git clone --branch feature/ai-ready-clusters-lab --single-branch https://github.com/F4doraOfDoom/AI-Ready-Clusters.git
+cd AI-Ready-Clusters
+```
+
 On an Apple Silicon Mac with Lima 2.3.1, uv, OpenSSL 3, curl, Bash, four virtual CPUs and 4 GiB of guest RAM available, run
 
 ```sh
@@ -67,6 +74,10 @@ flowchart LR
 Each service owns a distinct PostgreSQL database. RabbitMQ carries state changes so retries can be tested against one pick task. Delivery uses a separate Redis cache to protect quota counters from cache eviction. The storefront reads live data and supports search, saved items and stable detail URLs. The test client places the synthetic order. There is no checkout or real payment.
 
 To keep the shop for browsing, run `KEEP_LAB=1 ./test-e2e`. Set STATE to the printed state directory and run `./acceptance/preview "$STATE"`. Open http://127.0.0.1:19809 on the same Mac. Stop the forward, then run `./acceptance/cleanup "$STATE"`.
+
+### Optional read-only storefront
+
+The [private origin guide](acceptance/storefront/README.md) describes a separately staged K3s release for browsing. Envoy Gateway terminates HTTPS and sends only exact GET routes to NGINX. The immutable snapshot uses the six original fixture records and illustrations. It omits employee authentication and has no connection to live stock, databases, MCP or the acceptance guest. The default test never publishes a site.
 
 ### Inside the FastAPI services
 
@@ -153,7 +164,7 @@ From the lab directory containing `labctl`, run in terminal A
 
 ```bash
 export LABCTL="$PWD/labctl"
-git clone https://github.com/F4doraOfDoom/AI-Ready-Clusters.git
+git clone --branch feature/ai-ready-clusters-lab --single-branch https://github.com/F4doraOfDoom/AI-Ready-Clusters.git
 cd AI-Ready-Clusters
 ./deploy.sh && ./test.sh && ./forward.sh
 ```

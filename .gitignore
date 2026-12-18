@@ -30,3 +30,28 @@
 !approvals.yaml
 !approval_test.sh
 !architecture.svg
+
+# The root uses a source allowlist. Permit the acceptance runner and its
+# source tree without picking up arbitrary guest files, keys or evidence.
+!test-e2e
+!acceptance/
+!acceptance/**/
+!acceptance/**/.gitignore
+!acceptance/.gitattributes
+!acceptance/Makefile
+!acceptance/requirements.txt
+!acceptance/cleanup
+!acceptance/labctl
+!acceptance/preview
+!acceptance/test-e2e
+!acceptance/shop/activate
+!acceptance/shop/stop-forward
+!acceptance/**/*.md
+!acceptance/**/*.py
+!acceptance/**/*.sh
+!acceptance/**/*.yaml
+!acceptance/shop/catalog.json
+!acceptance/shop/web/*.html
+!acceptance/shop/web/*.js
+!acceptance/shop/web/*.css
+!acceptance/shop/web/*.svg

@@ -3,3 +3,15 @@ __pycache__/
 evidence/
 envoy/install.yaml
 envoy/system.yaml
+.venv/
+venv/
+.arc.*/
+vms/
+.pytest_cache/
+.ruff_cache/
+*.log
+*.pem
+*.key
+*.crt
+.env
+.env.*

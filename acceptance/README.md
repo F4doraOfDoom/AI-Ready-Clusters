@@ -14,7 +14,7 @@ For an installed stable Chrome use `LOCAL_CHROME=1 ./test-e2e`. The Makefile is 
 
 ## Evidence and boundaries
 
-The driver creates a random Lima VM and labels its test namespace. Each VM owns a single K3s cluster. Fixed object names are isolated by VM. The success criteria include a fresh interactive authorization code login, a role-restricted grant, known-name denials, real MCP list and call, an approved reversible write, a 429 on renewal and a shared cap. The expiry check deliberately waits for the JWT lifetime. Failure exits nonzero. The evidence directory contains only stage and test summaries. Never share the Lima state directory.
+The driver creates a random Lima VM and labels its test namespace. Each VM owns a single K3s cluster. Fixed object names are isolated by VM. The success criteria include a fresh interactive authorization code login, a role-restricted grant, known-name denials, real MCP list and call, an approved reversible write, a 429 on renewal and a shared cap. The expiry check deliberately waits for the JWT lifetime. Failure exits nonzero. The ignored evidence directory holds stage summaries and storefront screenshots. Logs can contain local state paths. Never share the Lima state directory.
 
 1. Samba AD provides synthetic Alice, Bob and Casey. Keycloak validates the LDAPS certificate and uses a read-only, uncached directory connection. Playwright signs in with PKCE. No password grant is used.
 2. The local broker validates the commission audience, browser client, issuer, signature, expiry and owner. Each user has a preassigned workload slot. The only possible grants are read access or the specific stock action for Alice with ChainWriters. An agent gets only an access token. It cannot register a client, see a secret, choose its subject or grant itself new roles. The test runner is a trusted provisioner. It supplies fixture secrets to the broker over a private pipe. No account has realm admin privileges.
@@ -43,6 +43,8 @@ A prior clean run returned 500 on the first agent stock read. Its disposable gue
 Before quota assertions, the harness verifies wrong-audience and unauthorized requests directly against both Envoy pods, checks that an unrelated pod cannot reach FastAPI and requires a successful warm-up GET. It allows up to three warm-up attempts for transient 5xx responses. It then waits for the next quota minute and runs strict assertions without write retries. The workload used only for readiness has no write role.
 
 ## Guitar Co
+
+For the separate read-only snapshot, see [private origin staging](storefront/README.md). It runs independently of the acceptance test and omits employee access.
 
 The default command runs the original authorization test first. Only after that passes, the same disposable guest switches from the three baseline tools to Guitar Co. Use `BASELINE_ONLY=1 ./test-e2e` for the original fixture alone. A full pass ends with `PASS baseline and Guitar Co`.
 

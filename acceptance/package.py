@@ -58,6 +58,10 @@ shop/web/GC-06.svg
 shop/web/employee.css
 shop/web/employee.html
 shop/web/employee.js
+storefront/.gitignore
+storefront/README.md
+storefront/release.py
+storefront/verify.py
 shop/web/index.html
 shop/web/shop.css
 shop/web/shop.js

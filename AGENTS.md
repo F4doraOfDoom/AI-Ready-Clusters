@@ -2,7 +2,7 @@
 
 For “test this repo” run `./test-e2e` at the root. See [acceptance instructions](acceptance/AGENTS.md). Use the original steps below only for an explicit Service discovery experiment.
 
-# Auto-Kube-MCP experiment
+## Optional Auto-Kube-MCP experiment
 
 Use a disposable Lima K3s lab, Bash, Python 3.9+ and a dedicated
 `fastapi-mcp-demo` namespace. Only synthetic data is allowed. Run from
