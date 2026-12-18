@@ -1,0 +1,84 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: keycloak, namespace: ad-test}
+spec:
+  podSelector: {matchLabels: {app: keycloak}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: vmcp}}}]
+      ports: [{protocol: TCP, port: 8080}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: dc}}}]
+      ports: [{protocol: TCP, port: 636}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: keycloak, namespace: ad-test}
+spec:
+  type: ClusterIP
+  selector: {app: keycloak}
+  ports: [{name: http, port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: keycloak, namespace: ad-test}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: keycloak}}
+  template:
+    metadata: {labels: {app: keycloak}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 12
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+          imagePullPolicy: IfNotPresent
+          args:
+            - start-dev
+            - --import-realm
+            - --cache=local
+            - --db=dev-mem
+            - --hostname=http://127.0.0.1:19800
+            - --truststore-paths=/tls/ca.pem
+            - --log-level=error
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {memory: 288Mi, cpu: 75m}
+            limits: {memory: 650Mi, cpu: "1"}
+          env:
+            - {name: JAVA_OPTS_KC_HEAP, value: "-Xms64m -Xmx256m"}
+            - name: JAVA_OPTS_APPEND
+              value: "-XX:ActiveProcessorCount=1 -XX:-UseG1GC -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=32m -XX:MaxDirectMemorySize=24m -Xss768k"
+            - name: PILOT_AD_READER
+              valueFrom: {secretKeyRef: {name: ad-users, key: reader}}
+          ports: [{containerPort: 8080}]
+          readinessProbe:
+            httpGet: {port: 8080, path: /realms/ad/.well-known/openid-configuration}
+            periodSeconds: 4
+            timeoutSeconds: 3
+          volumeMounts:
+            - {name: state, mountPath: /opt/keycloak/data}
+            - {name: realm, mountPath: /opt/keycloak/data/import, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: temp, mountPath: /tmp}
+      volumes:
+        - {name: state, emptyDir: {medium: Memory, sizeLimit: 16Mi}}
+        - {name: realm, configMap: {name: keycloak-ad-realm}}
+        - name: tls
+          configMap:
+            name: ad-ca
+            items: [{key: ca.crt, path: ca.pem}]
+        - {name: temp, emptyDir: {medium: Memory, sizeLimit: 16Mi}}

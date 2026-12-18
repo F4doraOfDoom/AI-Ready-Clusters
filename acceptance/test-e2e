@@ -1,0 +1,87 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+[[ $(uname -sm) == "Darwin arm64" ]] || { echo 'Requires Apple Silicon Mac, Lima VZ'; exit 1; }
+for x in limactl openssl uv curl;do command -v "$x" >/dev/null;done
+unset KUBECONFIG PYTHONOPTIMIZE
+export RUN_ID="arc-$(openssl rand -hex 5)"
+export STATE="$(mktemp -d "$HOME/.arc.XXXXXXXX")"
+export LIMA_HOME="$STATE/vm"
+mkdir -p -m700 "$LIMA_HOME" evidence
+echo "$RUN_ID" >"$STATE/owner"
+log="$PWD/evidence/$RUN_ID.log"
+say(){ echo "$*" |tee -a "$log"; }
+cleanup(){
+ code=$?
+ trap - EXIT
+ if [[ -f "$STATE/owner" && "$(cat "$STATE/owner")" == "$RUN_ID" && -d "$LIMA_HOME/$RUN_ID" ]];then
+  if [[ -f "$STATE/tagged" ]];then
+   [[ "$(./labctl kubectl get ns ad-test -o jsonpath='{.metadata.labels.arc-owner}')" == "$RUN_ID" ]] || { say "Cleanup refused, check ownership $STATE"; exit 1; }
+  fi
+  if [[ "${KEEP_LAB:-}" == 1 ]];then say "Retained disposable $RUN_ID at $STATE";exit "$code";fi
+  limactl delete --force "$RUN_ID" >/dev/null || { say 'VM cleanup failed';exit 1; }
+  say 'Removed owned disposable VM'
+ fi
+ if [[ $code != 0 ]];then say "FAIL stage $stage";fi
+ exit "$code"
+}
+trap cleanup EXIT
+stage=bootstrap
+say "Preparing $RUN_ID"
+uv venv --python 3.12 "$STATE/venv"
+source "$STATE/venv/bin/activate"
+uv pip install -q -r requirements.txt
+if [[ "${LOCAL_CHROME:-}" != 1 ]];then python -m playwright install chromium --only-shell;fi
+python - <<'PY'
+import socket
+for n in range(19800,19810):
+ with socket.socket() as s:s.bind(('127.0.0.1',n))
+PY
+stage=K3s
+say 'Starting private K3s'
+limactl start --tty=false --name="$RUN_ID" isolated.yaml &
+starter=$!
+for i in {1..45};do
+ if ! kill -0 "$starter" 2>/dev/null || [[ -s "$LIMA_HOME/$RUN_ID/ssh.known_hosts" ]];then break;fi
+ sleep 2
+done
+if kill -0 "$starter" 2>/dev/null && [[ ! -s "$LIMA_HOME/$RUN_ID/ssh.known_hosts" && -f "$LIMA_HOME/$RUN_ID/ha.stderr.log" && "$(cat "$STATE/owner")" == "$RUN_ID" && ! -e "$STATE/tagged" ]] && grep -q 'Waiting for port to become available' "$LIMA_HOME/$RUN_ID/ha.stderr.log";then
+ say 'First boot did not reach SSH. Retrying the newly created VM once before installing fixtures.'
+ limactl stop --force "$RUN_ID"
+ wait "$starter" || true
+ limactl start --tty=false "$RUN_ID"
+else
+ wait "$starter"
+fi
+stage=AD
+say 'Provisioning Samba AD and LDAPS'
+./init.sh
+./labctl kubectl label namespace ad-test arc-owner="$RUN_ID"
+touch "$STATE/tagged"
+stage=Envoy
+say 'Installing scoped Envoy Gateway and Redis'
+e(){ ./labctl kubectl -n envoy-gateway-system "$@"; }
+(cd envoy && curl -fsSL --retry 3 https://github.com/envoyproxy/gateway/releases/download/v1.10.1/install.yaml -o install.yaml && python install.py)
+e apply --server-side -f - <envoy/system.yaml >/dev/null
+(cd envoy && python redis.py)
+e apply -f - <envoy/base.yaml
+e rollout status deploy/envoy-gateway --timeout=180s
+stage=chain
+say 'Starting Keycloak, ToolHive, adapter and FastAPI'
+(cd chain && python gateway.py && python setup.py)
+e rollout status deploy/farm --timeout=180s
+e wait gateway/chain --for=condition=Programmed --timeout=180s
+e rollout status deploy/envoy-ratelimit --timeout=180s
+(cd chain && bash forward.sh) >/dev/null 2>&1 &
+for i in {1..90};do
+ if curl --noproxy '*' -fsS http://127.0.0.1:19804/realms/chain/.well-known/openid-configuration >/dev/null 2>&1;then break;fi
+ sleep 2
+done
+(cd chain && python probe.py && python negative.py && python policy.py)
+e wait --for=condition=Ready pods -l gateway.envoyproxy.io/owning-gateway-name=chain --timeout=120s
+sleep 7
+(cd chain && python network.py && python ready.py) |tee -a "$log"
+stage=acceptance
+say 'Running browser, grant, MCP, authorization, quota and expiry checks'
+(cd chain && python suite.py --expiry) |tee -a "$log"

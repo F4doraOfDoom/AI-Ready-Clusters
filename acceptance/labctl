@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+[[ "$1" == kubectl && "$RUN_ID" =~ ^arc-[0-9a-f]{10}$ && -f "$STATE/owner" && "$(cat "$STATE/owner")" == "$RUN_ID" ]]
+shift
+exec limactl shell --workdir /tmp "$RUN_ID" sudo /usr/local/bin/kubectl "$@"

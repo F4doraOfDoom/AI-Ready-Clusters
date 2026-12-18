@@ -1,0 +1,35 @@
+name: ad-test
+groupRef: ad-test-static
+incomingAuth:
+  type: oidc
+  oidc:
+    issuer: http://127.0.0.1:19800/realms/ad
+    jwksUrl: http://keycloak.ad-test.svc:8080/realms/ad/protocol/openid-connect/certs
+    audience: pilot-mcp
+    clientId: pilot-mcp
+    resource: http://vmcp.ad-test.svc:4483/mcp
+    # Isolated lab only. Require a trusted HTTPS issuer outside this experiment.
+    insecureAllowHttp: true
+    jwksAllowPrivateIp: true
+  authz:
+    type: cedar
+    groupClaimName: groups
+    groupEntityType: THVGroup
+    policies:
+      - 'permit(principal in THVGroup::"inventory-reader", action == Action::"call_tool", resource == Tool::"inventory__get_item") when { principal has claim_groups && principal.claim_groups.contains("inventory-reader") };'
+      - 'permit(principal in THVGroup::"metrics-reader", action == Action::"call_tool", resource == Tool::"metrics__read_metrics") when { principal has claim_groups && principal.claim_groups.contains("metrics-reader") };'
+outgoingAuth:
+  source: inline
+  default: {type: unauthenticated}
+backends:
+  - name: adapter
+    url: http://127.0.0.1:8000/mcp
+    transport: streamable-http
+aggregation:
+  conflictResolution: priority
+  conflictResolutionConfig:
+    priorityOrder: [adapter]
+  defaultToolVisibility: deny
+  tools:
+    - workload: adapter
+      filter: [inventory__get_item, metrics__read_metrics]

@@ -1,0 +1,77 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {namespace: ad-test, name: vmcp}
+spec:
+  podSelector: {matchLabels: {app: vmcp}}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+  - to:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      podSelector: {matchLabels: {k8s-app: kube-dns}}
+    ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+  - to:
+    - podSelector: {matchLabels: {app: keycloak}}
+    ports: [{port: 8080, protocol: TCP}]
+---
+apiVersion: v1
+kind: Service
+metadata: {namespace: ad-test, name: vmcp}
+spec:
+  type: ClusterIP
+  selector: {app: vmcp}
+  ports: [{name: http, port: 4483, targetPort: 4483}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {namespace: ad-test, name: vmcp}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: vmcp}
+  template:
+    metadata:
+      labels: {app: vmcp}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 5
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: fixture
+        image: docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+        command: [python, -B, /fixture/fixture.py]
+        volumeMounts: [{name: fixture, mountPath: /fixture, readOnly: true}]
+        securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+        resources: {limits: {cpu: 100m, memory: 40Mi}}
+      - name: vmcp
+        # ToolHive v0.81.0 multi-platform digest, linux/arm64 compatible.
+        image: ghcr.io/stacklok/toolhive/vmcp@sha256:a9474721624185a9a72bd30338ac823978400e2bdce152440d037553166c123d
+        imagePullPolicy: IfNotPresent
+        args: ["serve", "--config", "/config/config.yaml", "--host", "0.0.0.0", "--port", "4483"]
+        env:
+        - {name: TOOLHIVE_USAGE_METRICS_ENABLED, value: "false"}
+        - {name: TOOLHIVE_SKIP_UPDATE_CHECK, value: "true"}
+        - {name: GOMEMLIMIT, value: 220MiB}
+        - {name: GOMAXPROCS, value: "2"}
+        readinessProbe:
+          tcpSocket: {port: 4483}
+          periodSeconds: 2
+        resources:
+          requests: {memory: 64Mi, cpu: 25m}
+          limits: {memory: 288Mi, cpu: 500m}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: [ALL]}
+        volumeMounts:
+        - {name: config, mountPath: /config, readOnly: true}
+      volumes:
+      - {name: fixture, configMap: {name: fixture}}
+      - name: config
+        configMap: {name: vmcp}

@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export STATE="${1:?expected state folder}"
+[[ "$(dirname "$STATE")" == "$HOME" && "$(basename "$STATE")" == .arc.???????? && -f "$STATE/owner" && ! -L "$STATE" && ! -L "$STATE/vm" ]]
+export RUN_ID="$(cat "$STATE/owner")"
+[[ "$RUN_ID" =~ ^arc-[0-9a-f]{10}$ ]]
+export LIMA_HOME="$STATE/vm"
+[[ -d "$LIMA_HOME/$RUN_ID" && -f "$STATE/tagged" ]]
+[[ "$(./labctl kubectl get namespace ad-test -o jsonpath='{.metadata.labels.arc-owner}')" == "$RUN_ID" ]]
+limactl delete --force "$RUN_ID"

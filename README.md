@@ -1,5 +1,47 @@
-# Auto-Kube-MCP
-From an OpenAPI service to MCP Catalog in 1 minute
+# AI Ready Clusters · Auto-Kube-MCP
+
+Auto-Kube-MCP turns selected FastAPI operations into MCP tools. This repository also includes a separate end-to-end lab that tests who can use a tool, which service receives a call and how much each caller can consume.
+
+## Test this repo
+
+On an Apple Silicon Mac with Lima 2.3.1, uv, OpenSSL 3, curl, Bash, four virtual CPUs and 4 GiB of guest RAM available, run
+
+```sh
+./test-e2e
+```
+
+The runner downloads a pinned Ubuntu image and starts a new K3s VM. It generates its own credentials and test certificates. It leaves the current Kubernetes context alone. Allow 18 GiB of sparse disk space, Internet access to public package and image registries and free loopback ports 19800–19809. See the [acceptance guide](acceptance/README.md) for browser options, timing, evidence and teardown.
+
+## What the acceptance test proves
+
+```mermaid
+flowchart TD
+    Browser["Browser · authorization code + PKCE"] --> KC["Keycloak"]
+    KC -->|"Read-only LDAPS"| AD["Samba AD"]
+    Browser -->|"Commission token"| Broker["Bounded grant broker"]
+    Broker -->|"Fixed workload slot"| KC
+    Broker -->|"90-second agent token"| Client["Python MCP client"]
+    Client -->|"tools/list and tools/call"| V["ToolHive vMCP + Cedar"]
+    V -->|"Standard token exchange"| KC
+    V -->|"30-second target token"| Adapter["Approved HTTP operations"]
+    Adapter -->|"Verified TLS"| EG["Envoy Gateway · two replicas"]
+    EG --> RLS["Rate Limit Service + Redis"]
+    EG --> API["Synthetic FastAPI backend"]
+```
+
+| Choice | Responsibility and reason | Limit |
+| --- | --- | --- |
+| Lima and K3s | Isolate Kubernetes, CRDs and generated identities on a disposable guest. | The runner targets Apple Silicon and needs network access for bootstrap. |
+| Samba AD and Keycloak | Test read-only group federation, real browser login and audience-bound tokens. | No Windows Server or enterprise identity connection. |
+| Local commissioning broker | Restrict a user to a preassigned agent slot and an allowed grant. | Volatile state, fixed pool and no persistent autonomous credential. |
+| ToolHive vMCP and Cedar | Use one MCP URL with role-aware discovery and call checks. | ToolHive Registry, desktop and commercial management UI are separate products or components. |
+| Keycloak standard token exchange | Preserve the subject while issuing a token just for the downstream service. | A revoked grant can leave an already issued token valid until expiry. |
+| Envoy Gateway, Rate Limit Service and Redis | Check the target token and coordinate limits across replicas. | One Redis instance and one rate limit service. No availability guarantee. |
+| Python and FastAPI | Return verifiable synthetic state and exercise a reversible write. | No real transaction, personal record or public endpoint. |
+
+The acceptance fixture has a small explicit tool adapter. The original Service watcher and five-app OpenAPI example below are independently runnable. The lab does not require Cloudflare, a domain, or a remote account.
+
+## Original Service discovery example
 
 **Zero FastAPI changes.** Keep your existing routes, decorators and OpenAPI
 document. In Kubernetes, opt in the Service and approve specific GET paths
@@ -41,7 +83,7 @@ which operations become tools. The apps keep serving HTTP as usual.
 | Codex | Uses one MCP connection for discovery and calls across all five apps. | It does not watch Kubernetes or decide which routes qualify. |
 | ToolHive Registry — evaluated, not deployed | Could provide a directory of existing MCP servers. | It would not replace our annotated Service discovery, route approvals or live tool revocation. |
 | agentgateway — evaluated, not deployed | Could translate OpenAPI operations into MCP tools. | Translation alone would not enforce this lab's Service grants and approval lifecycle. |
-| Cloudflare Tunnel / Access — pending | Tunnel could connect the private viewer to the edge. Access could restrict who can open it. | Neither approves MCP calls. `mcp.uklisty.dev` is pending and is not a quickstart dependency. |
+| External routing | An optional tunnel can transport traffic to an internal gateway. | No public route or identity service is provisioned by this repository. |
 
 ToolHive Registry is one component of the broader ToolHive project. With one
 MCP endpoint, we need to show the tools currently available inside that
@@ -165,12 +207,7 @@ our design choices. We did not benchmark the alternatives.
   the lab runs a filter that permits only `GET /` and filtered `GET /catalog`.
   We verified route and method denials. The extra forward needs supervision
   and a running Mac session.
-- **Cloudflare Tunnel and Access (planned).** An outbound tunnel would avoid
-  opening a router port. Access would check viewer identity at a stable
-  hostname. [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
-  give temporary test URLs. The planned setup adds an external dependency
-  and policy administration. An air-gapped deployment would keep the viewer
-  internal and use local identity controls.
+- **External transport is optional.** A tunnel could avoid an inbound router port. A separately deployed private gateway would still need to enforce identity and route restrictions. The disposable runner stays local.
 
 ## How an ordinary API becomes a tool
 
