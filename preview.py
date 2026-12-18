@@ -6,31 +6,38 @@ import json
 import secrets
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
 PRIVATE = tuple(map(ipaddress.ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 
 
-def read_catalog():
+def fetch(*, page=False):
+    path, expected = ("/", "text/html") if page else ("/catalog", "application/json")
     connection = http.client.HTTPConnection("127.0.0.1", 18765, timeout=3)
     try:
-        connection.request("GET", "/catalog")
+        connection.request("GET", path)
         response = connection.getresponse()
-        if response.status != 200:
-            raise ValueError("Catalog unavailable")
-        data = json.loads(response.read(131073))
-        bindings, details = [], {}
-        for b in data["bindings"]:
-            names = [str(n) for n in b["tools"]]
-            bindings.append({"name": str(b["name"]), "namespace": str(b["namespace"]),
-                             "tools": names})
-            for name in names:
-                detail = data["details"][name]
-                details[name] = {"summary": str(detail["summary"])[:150],
-                                 "inputs": [str(x) for x in detail["inputs"]]}
-        return json.dumps({"bindings": bindings, "details": details}).encode()
+        if response.status != 200 or response.headers.get_content_type() != expected:
+            raise ValueError("Unexpected catalog response")
+        body = response.read(131073)
+        if len(body) > 131072 or response.length:
+            raise ValueError("Oversized or incomplete response")
+        return body
     finally:
         connection.close()
+
+
+def read_catalog():
+    data = json.loads(fetch())
+    bindings, details = [], {}
+    for b in data["bindings"]:
+        names = [str(n) for n in b["tools"]]
+        bindings.append({"name": str(b["name"]), "namespace": str(b["namespace"]),
+                         "tools": names})
+        for name in names:
+            detail = data["details"][name]
+            details[name] = {"summary": str(detail["summary"])[:150],
+                             "inputs": [str(x) for x in detail["inputs"]]}
+    return json.dumps({"bindings": bindings, "details": details}).encode()
 
 
 class Preview(BaseHTTPRequestHandler):
@@ -47,18 +54,18 @@ class Preview(BaseHTTPRequestHandler):
                 or ipaddress.ip_address(self.client_address[0]) not in self.server.network):
             self.send_error(404)
             return
-        if self.path == self.server.prefix:
-            body = Path(__file__).with_name("catalog.html").read_bytes()
-            mime = "text/html; charset=utf-8"
-        elif self.path == self.server.prefix + "catalog":
-            try:
+        try:
+            if self.path == self.server.prefix:
+                body = fetch(page=True)
+                mime = "text/html; charset=utf-8"
+            elif self.path == self.server.prefix + "catalog":
                 body = read_catalog()
-            except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
-                self.send_error(503)
+                mime = "application/json"
+            else:
+                self.send_error(404)
                 return
-            mime = "application/json"
-        else:
-            self.send_error(404)
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
+            self.send_error(503)
             return
         self.send_response(200)
         self.send_header("Content-Type", mime)
@@ -79,6 +86,7 @@ def main():
     if not any(args.address in network for network in PRIVATE):
         parser.error("Use the private IPv4 address of your LAN interface")
     try:
+        fetch(page=True)
         read_catalog()
     except Exception:
         parser.error("Start ./forward.sh and verify the local catalog first")
