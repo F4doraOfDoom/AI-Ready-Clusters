@@ -12,7 +12,12 @@ def token(n,p,subject=None):
  return r.json()['access_token']
 def check(t,aud):
  j=jwt.PyJWKClient(oidc+'certs').get_signing_key_from_jwt(t)
- c=jwt.decode(t,j.key,algorithms=['RS256'],audience=aud,issuer=issuer,options={'require':['exp','sub','iat']})
+ def verify():return jwt.decode(t,j.key,algorithms=['RS256'],audience=aud,issuer=issuer,options={'require':['exp','sub','iat']})
+ try:c=verify()
+ except jwt.ImmatureSignatureError:
+  import time
+  time.sleep(1.2)
+  c=verify()
  assert c['aud']==aud
  return c
 if __name__=='__main__':

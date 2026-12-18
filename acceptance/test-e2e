@@ -19,7 +19,7 @@ cleanup(){
   if [[ -f "$STATE/tagged" ]];then
    [[ "$(./labctl kubectl get ns ad-test -o jsonpath='{.metadata.labels.arc-owner}')" == "$RUN_ID" ]] || { say "Cleanup refused, check ownership $STATE"; exit 1; }
   fi
-  if [[ "${KEEP_LAB:-}" == 1 ]];then say "Retained disposable $RUN_ID at $STATE";exit "$code";fi
+  if [[ "${KEEP_LAB:-}" == 1 ]];then if [[ $code != 0 ]];then say "FAIL stage $stage";fi; say "Retained disposable $RUN_ID at $STATE";exit "$code";fi
   limactl delete --force "$RUN_ID" >/dev/null || { say 'VM cleanup failed';exit 1; }
   say 'Removed owned disposable VM'
  fi
