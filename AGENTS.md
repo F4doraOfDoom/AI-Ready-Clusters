@@ -1,54 +1,72 @@
-# Running the garden experiment
+# Auto-Kube-MCP experiment
 
-Work from this repository root on the lab host. Use Bash, Python 3 and the
-executable Lima wrapper at ../labctl (or set LABCTL to its absolute path).
-Check that it targets the intended disposable K3s lab. Never use the host's
-default kubeconfig. Reserve fastapi-mcp-demo and the names below exclusively
-for this experiment. Keep all data synthetic and both Services ClusterIP.
+Use a disposable Lima K3s lab, Bash, Python 3.9+ and a dedicated
+`fastapi-mcp-demo` namespace. Only synthetic data is allowed. Run from
+the repository root. Set LABCTL to the absolute path of the lab wrapper
+in each terminal if it is not at ../labctl. Use no host default kubeconfig.
+The guest must be able to pull images and install Python packages.
 
-## Run
+## Run and verify
 
 ```bash
+export LABCTL="${LABCTL:-$(cd .. && pwd)/labctl}"
+"$LABCTL" status
 ./deploy.sh
 ./test.sh
 ./lifecycle.sh
 ```
 
-Deployment creates the namespace if absent, applies the source ConfigMap,
-scoped RBAC, annotated inventory Service and workloads through stdin and
-waits for both rollouts. The guest needs image and package access. The tests
-run inside the adapter container through the Service URL. They need no
-public route, port forward, local SDK installation or cluster-wide operator.
+Deployment streams an explicit ConfigMap and manifests over stdin into
+the guest. It renders five separate FastAPI Deployments from the inventory
+template in lab.yaml plus one adapter Deployment. Source changes trigger
+rollouts. Wait for all six Deployments. The tests use an in-cluster MCP
+SDK client. Expect exactly five active bindings and six namespaced tools.
+Both list_items schemas must keep their own limits. All positive calls
+must match synthetic fixtures. Invalid inputs, hidden GETs, the write
+stub and out-of-policy operations must fail.
 
-Expect only get_item and list_items, Basil with 14 in stock, one result
-for limit 1, and errors for the hidden GET, write stub, excessive limit and
-invalid SKU path. In-memory policy tests challenge the gates separately.
-The lifecycle test temporarily modifies and deletes the demo inventory
-Service. Run it serially against the unmodified lab. It expects an empty
-catalog and HTTP 404 for both direct MCP requests on each withdrawal,
-then restores the Service from inventory-service.yaml and repeats the calls.
-Rerun deploy.sh if interrupted.
+Run lifecycle.sh serially on this unmodified lab. It removes each required
+inventory annotation, sets a disallowed URL and deletes the example Service.
+Each time, the catalog and tools/list must shrink to four Services and
+four tools. Both cached inventory calls must fail and the remaining four
+tools must return correct data at the same /mcp URL. The script restores
+the Service and checks recovery. If interrupted, rerun ./deploy.sh.
 
-## Inspect
+## Inspect and connect
 
 ```bash
-labctl=${LABCTL:-../labctl}
-"$labctl" kubectl -n fastapi-mcp-demo get deploy,svc,role,rolebinding
-"$labctl" kubectl -n fastapi-mcp-demo get svc inventory -o yaml
-"$labctl" kubectl -n fastapi-mcp-demo logs deploy/mcp-adapter -c watcher --tail=20
-"$labctl" kubectl -n fastapi-mcp-demo exec deploy/mcp-adapter -c app -- python -c 'import httpx; print(httpx.get("http://mcp-adapter:8000/catalog").json())'
+"$LABCTL" kubectl -n fastapi-mcp-demo get deploy,svc,role,rolebinding
+"$LABCTL" kubectl -n fastapi-mcp-demo get svc inventory -o yaml
+"$LABCTL" kubectl -n fastapi-mcp-demo logs deploy/mcp-adapter -c watcher --tail=20
+./forward.sh
 ```
 
-Both Deployments should show 1/1 ready. The catalog should contain inventory
-at /mcp/inventory. A quiet watcher is normal. Health alone does not prove
-discovery. Never dump the mounted service account credentials.
+The forward stays open on loopback. In a second terminal in the checkout
+
+```bash
+curl --noproxy '*' -fsS http://127.0.0.1:18765/catalog
+python3 codex_check.py
+```
+
+The optional check requires Codex CLI in PATH. Expect six OK lines.
+It uses an isolated configuration. With approval for a persistent
+registration, use the single command in README.md. Open
+http://127.0.0.1:18765/ for search and expandable tool details. Only
+preview.py may provide a temporary private LAN viewer. Never forward
+MCP or the Kubernetes API to a LAN or public address.
 
 ## Clean up
 
+Stop the preview and port forward with Ctrl-C in their terminals.
+If you added the persistent registration, run `codex mcp remove autokube`.
+Then run
+
 ```bash
 ./cleanup.sh
+"$LABCTL" kubectl -n fastapi-mcp-demo get deploy,svc,role,rolebinding
 ```
 
-This removes the two Deployments and Services, demo-source ConfigMap and
-inventory-watcher ServiceAccount, Role and RoleBinding. It leaves the
-namespace intact. Do not remove unrelated resources or configure ingress.
+Cleanup removes only the demo's six Deployments, six Services, demo-source
+ConfigMap and inventory-watcher ServiceAccount, Role and RoleBinding.
+Keep the namespace and unrelated resources intact. Never commit lab
+configuration, private paths, personal data or credentials.

@@ -5,7 +5,9 @@ labctl=${LABCTL:-../labctl}
 ns=fastapi-mcp-demo
 kube() { "$labctl" kubectl -n "$ns" "$@"; }
 
-if [[ -z "$(kube get namespace "$ns" --ignore-not-found -o name)" ]]; then
+[[ -x "$labctl" ]] || { echo "Set LABCTL to the absolute path of the lab wrapper" >&2; exit 1; }
+existing=$(kube get namespace "$ns" --ignore-not-found -o name)
+if [[ -z "$existing" ]]; then
     kube create namespace "$ns"
 fi
 
@@ -13,23 +15,29 @@ fi
 python3 - <<'PY' | kube apply -f -
 import json
 from pathlib import Path
-files = ("api.py", "adapter.py", "watcher.py", "smoke.py")
+files = ("catalog.html", "api.py", "nursery.py", "weather.py", "orders.py", "metrics.py", "policy.py", "adapter.py", "watcher.py", "smoke.py")
 print(json.dumps({"apiVersion": "v1", "kind": "ConfigMap",
                   "metadata": {"name": "demo-source"},
                   "data": {name: Path(name).read_text() for name in files}}))
 PY
 
 kube apply -f - < rbac.yaml
-kube apply -f - < inventory-service.yaml
+for service in inventory nursery weather orders metrics; do
+    kube apply -f - < "$service-service.yaml"
+done
 python3 - <<'PY' | kube apply -f -
 import hashlib
 from pathlib import Path
 digest = hashlib.sha256()
-for name in ("api.py", "adapter.py", "watcher.py", "smoke.py", "lab.yaml"):
+for name in ("catalog.html", "api.py", "nursery.py", "weather.py", "orders.py", "metrics.py", "policy.py", "adapter.py", "watcher.py", "smoke.py", "lab.yaml"):
     digest.update(Path(name).read_bytes())
-print(Path("lab.yaml").read_text().replace("  template:\n    metadata:\n",
+template, adapter = Path("lab.yaml").read_text().split("---\n", 1)
+deployments = [template]
+for service in ("nursery", "weather", "orders", "metrics"):
+    deployments.append(template.replace("inventory", service).replace("api:app", service + ":app"))
+print("---\n".join(deployments + [adapter]).replace("  template:\n    metadata:\n",
       '  template:\n    metadata:\n      annotations:\n        demo-source-sha: "' + digest.hexdigest() + '"\n'))
 PY
-for app in inventory mcp-adapter; do
+for app in inventory nursery weather orders metrics mcp-adapter; do
     kube rollout status "deployment/$app" --timeout=240s
 done

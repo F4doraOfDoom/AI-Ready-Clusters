@@ -9,7 +9,7 @@ metadata: {name: inventory-watcher}
 rules:
 - apiGroups: [""]
   resources: ["services"]
-  resourceNames: ["inventory"]
+  resourceNames: ["inventory", "nursery", "weather", "orders", "metrics"]
   verbs: ["list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

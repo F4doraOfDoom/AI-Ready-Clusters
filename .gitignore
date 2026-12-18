@@ -14,3 +14,16 @@
 !policy_test.py
 !lifecycle.sh
 !cleanup.sh
+!policy.py
+!nursery.py
+!orders.py
+!weather.py
+!metrics.py
+!nursery-service.yaml
+!orders-service.yaml
+!weather-service.yaml
+!metrics-service.yaml
+!forward.sh
+!codex_check.py
+!catalog.html
+!preview.py

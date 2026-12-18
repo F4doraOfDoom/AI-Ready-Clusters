@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 kube() { "${LABCTL:-../labctl}" kubectl -n fastapi-mcp-demo "$@"; }
 restore() { kube apply -f - < inventory-service.yaml; }
-denied() { kube exec deploy/mcp-adapter -c app -- python /app/smoke.py inactive; }
+denied() { kube exec deploy/mcp-adapter -c app -- python /app/smoke.py inventory; }
 ./test.sh
 trap restore EXIT
 for key in enabled port openapi-path; do

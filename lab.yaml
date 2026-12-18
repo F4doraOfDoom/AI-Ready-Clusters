@@ -95,7 +95,6 @@ spec:
         env:
         - {name: PYTHONPATH, value: /deps}
         - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
-        - {name: APPROVED_OPERATIONS, value: "list_items,get_item"}
         ports:
         - {containerPort: 8000}
         readinessProbe:

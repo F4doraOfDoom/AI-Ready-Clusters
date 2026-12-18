@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Tool catalog · Auto-Kube-MCP</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#142f30;background:#f2f5f4}
+body,h1,h2,p{margin:0}
+header{background:radial-gradient(ellipse at 95% 0,#145552,transparent 69%),#0c302f;color:white}
+.wrap{max-width:820px;margin:auto;padding:0 20px}
+header .wrap{padding-top:22px;padding-bottom:23px}
+.row,.brand,.state,.summary,summary,button,label,.meta{display:flex;align-items:center;gap:9px}
+.row{justify-content:space-between}
+.brand{font-weight:650;letter-spacing:-.3px;font-size:15px}
+.brand svg{color:#8ff2cd;width:27px;height:27px}
+svg{display:block;flex:none;width:20px;height:20px;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75;fill:none}
+.state{background:#ffffff12;border:1px solid #ffffff30;padding:4px 10px;border-radius:20px;font-size:12px;color:#e4f7f2;gap:6px}
+.state:before{content:"";width:7px;height:7px;background:#ffcf80;border-radius:50%}
+.state[data-ok=true]:before{background:#71efba}
+h1{font-size:clamp(30px,5vw,40px);line-height:1.2;letter-spacing:-1.25px;margin:25px 0 7px}
+.summary{color:#c3ded7;font-size:15px;gap:7px}
+.summary strong{color:white;font-size:17px}
+.sep{height:15px;width:1px;background:#ffffff45;margin:0 6px}
+.controls{display:flex;gap:10px;margin:19px 0 13px}
+label,button,article{background:#fff;border:1px solid #d7e1df;border-radius:13px}
+label{min-width:0;flex:1;padding:0 14px;color:#53706b}
+input{font:inherit;min-width:0;width:100%;height:47px;outline:none;border:0;background:transparent;color:inherit}
+input::placeholder{color:#627975}
+button{cursor:pointer;justify-content:center;width:49px;color:#155e52}
+button:disabled{opacity:.5}
+button:hover,summary:hover{background:#f4faf8}
+button:focus-visible,label:focus-within,summary:focus-visible{outline:3px solid #218471;outline-offset:2px}
+.meta{font-size:12px;color:#4b6461;justify-content:space-between;flex-wrap:wrap;margin:0 1px 16px}
+#cards{display:grid;gap:13px}
+article{padding:15px 16px 3px;box-shadow:0 2px 4px #16383804;min-width:0}
+.top{display:flex;align-items:center;gap:11px;margin-bottom:13px}
+.tile{background:#e0f3ed;color:#166756;display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:11px}
+article:nth-child(3n+2) .tile{background:#e4eefc;color:#335a94}
+article:nth-child(3n) .tile{background:#efe9fc;color:#664b9e}
+h2{font-size:17px;letter-spacing:-.3px;font-weight:650;text-transform:capitalize;overflow-wrap:anywhere}
+small{display:block;font-size:12px;color:#566d6b;overflow-wrap:anywhere}
+.count{font-size:12px;color:#3d5752;background:#edf3f1;border-radius:7px;padding:4px 8px;white-space:nowrap;margin-left:auto}
+details{border-top:1px solid #e7ecea}
+summary{justify-content:space-between;min-height:46px;cursor:pointer;list-style:none;color:#174e49}
+summary::-webkit-details-marker{display:none}
+summary svg{width:17px;color:#607b77}
+details[open] summary svg{transform:rotate(180deg)}
+code{font:500 13px/1.55 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.detail{font-size:14px;padding:0 0 14px;color:#455f5b}
+.detail code{display:block;margin-top:6px}
+#notice:not(:empty){padding:16px;margin-bottom:14px;background:#fff7e6;border-radius:12px;color:#6c4610;font-size:14px}
+footer{text-align:center;font-size:12px;color:#506763;padding:23px 0 34px}
+@media(max-width:360px){.wrap{padding:0 13px}article{padding:13px 12px 2px}.top{gap:7px}code{font-size:12px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="row">
+<div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Auto-Kube-MCP</div>
+<span id="state" class="state" role="status">Loading</span></div>
+<h1>Tool catalog</h1>
+<div class="summary"><strong id="services">–</strong> services <span class="sep"></span><strong id="tools">–</strong> tools</div>
+</div></header>
+<main class="wrap">
+<div class="controls">
+<label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+<input id="query" type="search" placeholder="Search services and tools" aria-label="Search services and tools"></label>
+<button type="button" id="refresh" title="Refresh" aria-label="Refresh catalog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg></button>
+</div>
+<div class="meta"><span id="results" aria-live="polite">Checking services…</span><span id="stamp"></span></div>
+<p id="notice" role="status"></p>
+<div id="cards"></div>
+<footer>Read-only view · Refreshes every 10 seconds</footer>
+</main>
+<template id="card">
+<article><div class="top">
+<div class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg></div>
+<div><h2></h2><small></small></div><span class="count"></span>
+</div></article>
+</template>
+<template id="tool"><details><summary><code></code><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="detail"><p></p><code></code></div></details></template>
+<script>
+const byId = id => document.getElementById(id);
+let snapshot, failed = false;
+const cards = byId('cards'), search = byId('query'), button = byId('refresh');
+function draw() {
+  if (!snapshot) return;
+  const expanded = new Set([...cards.querySelectorAll('details[open] summary code')].map(n=>n.textContent));
+  const term = search.value.trim().toLowerCase();
+  const group = document.createDocumentFragment();
+  for (const binding of snapshot.bindings) {
+    const names = binding.tools.filter(name =>
+      [binding.name,binding.namespace,name,snapshot.details[name].summary].join(' ').toLowerCase().includes(term));
+    if (!names.length) continue;
+    const card = byId('card').content.firstElementChild.cloneNode(true);
+    card.querySelector('h2').textContent = binding.name;
+    card.querySelector('small').textContent = binding.namespace;
+    card.querySelector('.count').textContent = names.length + (names.length===1 ? ' tool' : ' tools');
+    for (const name of names) {
+      const item = byId('tool').content.firstElementChild.cloneNode(true);
+      const detail = snapshot.details[name];
+      item.querySelector('summary code').textContent = name;
+      item.querySelector('p').textContent = detail.summary;
+      item.querySelector('.detail code').textContent = detail.inputs.length ? 'Inputs · ' + detail.inputs.join(', ') : 'No inputs';
+      item.open = expanded.has(name);
+      card.append(item);
+    }
+    group.append(card);
+  }
+  cards.replaceChildren(group);
+  byId('results').textContent = term ? 'Matching services · ' + cards.childElementCount : failed ? 'Last known services' : 'Active services';
+  byId('notice').textContent = failed ? 'Refresh failed. Showing the last successful snapshot.' :
+    !snapshot.bindings.length ? 'No approved services are active.' : !cards.childElementCount ? 'No matches. Try another search.' : '';
+}
+async function refresh() {
+  if (button.disabled) return;
+  button.disabled = true;
+  const abort = new AbortController(), timeout = setTimeout(()=>abort.abort(),5000);
+  try {
+    const response = await fetch('./catalog',{cache:'no-store',redirect:'error',signal:abort.signal});
+    if (!response.ok) throw Error();
+    const next = await response.json();
+    const changed = JSON.stringify(next)!==JSON.stringify(snapshot) || failed;
+    if (!Array.isArray(next.bindings) || !next.details) throw Error();
+    snapshot=next;
+    failed=false;
+    byId('services').textContent = next.bindings.length;
+    byId('tools').textContent = next.bindings.reduce((n,b)=>n+b.tools.length,0);
+    byId('state').textContent='Live';
+    byId('state').dataset.ok='true';
+    byId('stamp').textContent='Updated '+new Date().toLocaleTimeString();
+    if (changed) draw();
+  } catch {
+    failed=true;
+    byId('state').dataset.ok='false';
+    byId('state').textContent = snapshot ? 'Stale' : 'Offline';
+    if (snapshot) draw();
+    else {
+      byId('results').textContent='No connection';
+      byId('notice').textContent='Catalog unavailable. Check the connection or open a fresh preview link.';
+    }
+  } finally {
+    clearTimeout(timeout);
+    button.disabled=false;
+  }
+}
+button.addEventListener('click',refresh);
+search.addEventListener('input',draw);
+document.addEventListener('visibilitychange',()=>{if (!document.hidden) refresh()});
+refresh();
+setInterval(()=>{if (!document.hidden) refresh()},10000);
+</script>
+</body>
+</html>
