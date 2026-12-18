@@ -68,6 +68,10 @@ Each service owns a distinct PostgreSQL database. RabbitMQ carries state changes
 
 To keep the shop for browsing, run `KEEP_LAB=1 ./test-e2e`. Set STATE to the printed state directory and run `./acceptance/preview "$STATE"`. Open http://127.0.0.1:19809 on the same Mac. Stop the forward, then run `./acceptance/cleanup "$STATE"`.
 
+### Inside the FastAPI services
+
+[services.create_app](acceptance/shop/services.py) wires one deployment to its [commands and subscriptions](acceptance/shop/workflow.py). PostgreSQL commits state and an outbox entry together. RabbitMQ may redeliver an event, so the receiving service records its ID before acknowledging it. [Follow a request through the code and run focused tests](acceptance/README.md#where-a-request-goes).
+
 ### Employee login
 
 From the storefront footer, select **Employee login** and sign in through Keycloak. The editor supports guitar names and USD prices. Casey belongs to the synthetic AD CatalogEditors group. Alice can operate the order workflow but cannot change prices. Shoppers can browse without signing in.
@@ -76,7 +80,7 @@ From the storefront footer, select **Employee login** and sign in through Keyclo
 
 Focused Chrome checks on the retained K3s guest verified login, a saved edit in PostgreSQL and the public product view, rollback, invalid fields and denied writes.
 
-**Verification scope.** The baseline passed on a fresh GitHub archive. The shop workflow and desktop and mobile browser checks passed on that retained guest. These were staged runs. A fresh combined run and public hosting are unverified. [See the checks and boundaries](acceptance/README.md#guitar-co).
+**Verification scope.** An earlier clean baseline passed. The latest fresh run stopped before Guitar Co when the first agent stock read returned HTTP 500 after readiness. The refactored services passed focused checks on a retained K3s guest, including browser edits, an event reaching Orders without changing the order price, MCP reads and denied writes. The combined fresh run remains unverified. [See the checks and boundaries](acceptance/README.md#guitar-co).
 
 ## Original Service discovery example
 
@@ -149,8 +153,8 @@ From the lab directory containing `labctl`, run in terminal A
 
 ```bash
 export LABCTL="$PWD/labctl"
-git clone https://github.com/F4doraOfDoom/Auto-Kube-MCP.git
-cd Auto-Kube-MCP
+git clone https://github.com/F4doraOfDoom/AI-Ready-Clusters.git
+cd AI-Ready-Clusters
 ./deploy.sh && ./test.sh && ./forward.sh
 ```
 

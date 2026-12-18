@@ -59,6 +59,20 @@ The platform reads each live OpenAPI document at setup. [approved.py](shop/appro
 
 Structured service logs carry correlation IDs across HTTP and event processing. Full tracing, resilience under store failure, production key rotation and real-world federation remain outside this test.
 
+### Where a request goes
+
+1. [deploy.sources and build_pod](shop/deploy.py) project the Python files into each pod. Uvicorn imports `services:app`. [create_app](shop/services.py) selects the routes for one system and owns the worker and the optional Delivery cache for that app lifetime. The workflow routes rely on the private Envoy and NetworkPolicy boundary. A caller-supplied actor header alone is unsafe outside this lab.
+2. [workflow.SERVICES](shop/workflow.py) pairs each owner’s initial state and read view with its commands and event subscriptions. [approved.ops](shop/approved.py) separately controls what vMCP may publish. Inventory lists six SKUs but a reservation receipt describes only the fixture order.
+3. [storage.load_for_update, save and enqueue](shop/storage.py) keep a state change and its outbox record in one PostgreSQL transaction. A successful request alone does not prove another service processed the event. [events.publish](shop/events.py) waits for RabbitMQ confirmation. A crash before the sent marker commits can cause a second delivery.
+4. [events.receive](shop/events.py) acknowledges after [storage.consume](shop/storage.py) commits the inbox ID and projection. Repeating a reservation deliberately reuses an event ID. Fulfillment counts the replay without creating another task. This fixture assumes one order, trusted publishers and one worker per deployment. There is no poison-message quarantine or distributed transaction.
+5. [employee.authorize and update](shop/employee.py) handle Catalog writes separately. The employee route is absent from the MCP bindings. Delivery uses a revision-specific cache key so a later committed projection cannot read an old tracking result.
+
+For quick checks, run `python3 -m unittest discover -s tests` here with Python 3.10 or later. To test projected imports, operation shapes, worker lifetime and failure handling without starting K3s, run the following in `acceptance/shop`. It downloads local Python dependencies if uncached.
+
+```sh
+uv run --no-project --python 3.12 --with fastapi==0.116.1 --with httpx==0.28.1 --with 'psycopg[binary]==3.2.13' --with pika==1.3.2 --with redis==6.4.0 --with 'pyjwt[crypto]==2.10.1' --with pyyaml==6.0.3 python runtime_check.py
+```
+
 ## Employee catalog access
 
 Run the retained preview described above. Follow **Employee login** from the footer, then **Sign in with Keycloak**. The test signs in with the disposable AD credentials generated in the ad-test namespace. Authorized lab operators can use their private Kubernetes secret viewer for the matching entry in ad-users. Never paste credentials into chat, files or logs. The automated test needs no manual credentials.
