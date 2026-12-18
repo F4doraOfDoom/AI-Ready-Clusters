@@ -6,6 +6,48 @@ document. In Kubernetes, opt in the Service and approve specific GET paths
 in a separate ConfigMap. One Codex connection discovers all six tools from
 the five examples. Cold starts depend on image and package downloads.
 
+## How it works
+
+Five ordinary FastAPI apps share one MCP connection. The platform decides
+which operations become tools. The apps keep serving HTTP as usual.
+
+1. **Discover and approve.** In Kubernetes (K3s here), the Service owner sets
+   `mcp.example.org/enabled=true`, `mcp.example.org/port=http` and
+   `mcp.example.org/openapi-path=/openapi.json`. Our custom Auto-Kube-MCP
+   operator runs as a watcher sidecar in the adapter Pod. It checks the
+   Service and refreshes a short-lived grant. The adapter reads the separate
+   `platform-approvals` ConfigMap, fetches FastAPI's OpenAPI document through
+   the Service and turns matching GET routes into tools with typed inputs.
+2. **Call a tool.** Codex connects to `/mcp` over Streamable HTTP. It discovers
+   `inventory__get_item` with `tools/list`. When Codex sends `tools/call` with
+   SKU `basil`, the adapter checks the active binding and sends
+   `GET /items/basil` to the inventory Service. FastAPI returns the item and
+   the adapter returns the result to Codex.
+3. **Browse without calling.** The custom mobile page at `/` reads
+   `GET /catalog` from the same live bindings. Once the watcher observes
+   inventory opt-out, its tools disappear from discovery and the next catalog
+   refresh. Calls using their old names fail. The other four apps stay available.
+
+### What each component gives us
+
+| Technology or component | What it gives us | What it does not do |
+| --- | --- | --- |
+| Kubernetes / K3s | Runs the Pods and provides stable Service names, annotations and watch events. | A Service annotation alone cannot approve a route. |
+| FastAPI / OpenAPI | Runs business logic and describes routes and inputs automatically. | A documented GET is not automatically an MCP tool. |
+| Custom Auto-Kube-MCP operator (`watcher.py`) | Turns Service opt-in and withdrawal into expiring grants for known Services in one namespace. | It cannot authorize a new path or discover arbitrary hosts. |
+| Platform allowlist (`approvals.yaml`) | Binds an exact namespace, Service, GET path and stable tool alias independently of app code. | It does not check individual users or guarantee a GET is safe. |
+| Shared MCP adapter (`adapter.py`, Python MCP SDK, Starlette and HTTPX) | Generates tools, checks current grants and policy, and translates calls into HTTP. | It does not proxy arbitrary URLs or aggregate native MCP servers. |
+| Custom browser catalog (`catalog.html`) | Lets phone users search active tools and inspect inputs without an MCP client. | It cannot execute tools or grant access. |
+| Codex | Uses one MCP connection for discovery and calls across all five apps. | It does not watch Kubernetes or decide which routes qualify. |
+| ToolHive Registry — evaluated, not deployed | Could provide a directory of existing MCP servers. | It would not replace our annotated Service discovery, route approvals or live tool revocation. |
+| agentgateway — evaluated, not deployed | Could translate OpenAPI operations into MCP tools. | Translation alone would not enforce this lab's Service grants and approval lifecycle. |
+| Cloudflare Tunnel / Access — pending | Tunnel could connect the private viewer to the edge. Access could restrict who can open it. | Neither approves MCP calls. `mcp.uklisty.dev` is pending and is not a quickstart dependency. |
+
+ToolHive Registry is one component of the broader ToolHive project. With one
+MCP endpoint, we need to show the tools currently available inside that
+endpoint. Reading the adapter's live state directly keeps the custom viewer
+in sync without maintaining a separate server directory.
+
 ![Five unchanged FastAPI apps serve one MCP adapter. The watcher checks Service opt-in and the platform ConfigMap approves routes. Codex calls tools and browsers read the catalog.](architecture.svg)
 
 The green arrows show client and HTTP traffic. The dashed blue arrows show
@@ -95,24 +137,7 @@ five named Services. Adding another requires platform registration in
 [policy.py](policy.py), matching [RBAC](rbac.yaml), Service metadata and
 route approvals. It does not require modifying that API.
 
-## Architecture
-
-| Component | Responsibility |
-| --- | --- |
-| Five FastAPI apps | Own business logic and generate OpenAPI schemas. |
-| Kubernetes Services | Provide stable internal names and request enrollment with annotations. |
-| AutoKubeMCP controller | Watches approved names and grants short-lived per-Service leases. |
-| Platform approvals | Bind namespace, Service, GET path and stable tool alias outside the apps. |
-| Shared adapter | Compiles allowed GET operations to tools and translates MCP calls into HTTP. |
-| Catalog and viewer | Show active bindings and inputs. They grant no access. |
-
-The watcher and adapter share a Pod. Each approved
-Service has its own watch, lease and schema refresh. The adapter fetches
-OpenAPI through that Service. It uses one live table for the catalog,
-tool discovery and calls. Withdrawing inventory disables its binding,
-removes both inventory tools and denies cached calls. The remaining four
-APIs keep serving the same MCP URL. No catalog write or adapter restart
-is required.
+## Active bindings and examples
 
 | Service | Generated tool names | Example |
 | --- | --- | --- |
@@ -173,7 +198,5 @@ per-call authorization, audit and rate limits. The lab installs dependencies
 at startup. Air-gapped use requires internally mirrored, digest-pinned images
 with locked dependencies and offline cold-start testing.
 
-Optional future components include agentgateway for translation after policy
-testing, ToolHive Registry for a searchable directory and Traefik or Gateway
-API for routing. None is required for Service discovery. See [AGENTS.md](AGENTS.md)
-for inspection, revocation tests and cleanup.
+Traefik or Gateway API could handle routing separately from Service discovery.
+See [AGENTS.md](AGENTS.md) for inspection, revocation tests and cleanup.
