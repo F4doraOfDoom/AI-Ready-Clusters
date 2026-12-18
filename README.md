@@ -54,6 +54,8 @@ The green arrows show client and HTTP traffic. The dashed blue arrows show
 discovery and approval. A browser can see the same active tools as Codex
 without invoking them. Neither discovery nor approval requires an Ingress.
 
+[Why we chose this design](#why-we-chose-this-design)
+
 ## Run on the local K3s lab
 
 Prerequisites are Bash, Python 3.9+, Git, the existing running Lima K3s lab
@@ -110,6 +112,65 @@ sooner. Only the viewer and its filtered catalog data are available on
 this listener. It cannot invoke tools. The link uses plain HTTP, so use
 only synthetic data on a trusted LAN. Never share the link publicly.
 A firewall or Wi-Fi client isolation may prevent phone access.
+
+## Why we chose this design
+
+**Tested in the lab.** One Codex connection reached six tools across five
+Services. With inventory opted out, calls using its old tool names failed
+while the other four Services kept working. The comparisons below explain
+our design choices. We did not benchmark the alternatives.
+
+### Keep applications unchanged
+
+- **K3s on Lima.** The existing Mac lab already provided Kubernetes watches,
+  RBAC and Service DNS. Adding kind or minikube would mean managing a second
+  cluster. The tradeoff is a quickstart tied to `labctl`. A disposable kind
+  cluster would be useful for CI on machines without this lab.
+- **FastAPI's standard OpenAPI document.** Per-app MCP SDKs or `x-mcp`
+  markers would ask every API owner to change code or schema metadata.
+  Reading the existing document lets us generate typed inputs centrally.
+  The adapter supports only a narrow subset. An app-owned SDK makes sense
+  for a multi-step task that one HTTP operation cannot express.
+- **Service annotations.** A Service gives us a stable destination and a
+  named port across Pod replacements. A Deployment describes replicas,
+  while an Ingress can route to several backends and may be absent for
+  internal APIs. We require a matching ClusterIP Service and leave traffic
+  routing independent of enrollment.
+
+### Control which tools can run
+
+- **One watcher and an explicit GET allowlist.** Publishing the whole spec
+  could expose writes or sensitive reads. Injecting a sidecar into every
+  application Deployment would require workload rollouts. A watcher beside
+  the adapter can withdraw a Service without touching its Pods. The platform
+  must review each path, and mounted ConfigMap changes can take time to
+  arrive. A strict revocation deadline would require fresher policy checks.
+- **One shared MCP adapter.** Codex needs one URL. Separate runtimes offer
+  isolation but would need aggregation. Sharing a live tool table keeps
+  discovery and calls consistent, at the cost of a common failure point.
+  [agentgateway's OpenAPI support](https://agentgateway.dev/docs/standalone/latest/integrations/mcp/servers/openapi/)
+  could replace our translation code once integration tests show that
+  route filtering, stable names and denial of withdrawn tools still hold.
+
+### Let people browse safely
+
+- **A mobile web catalog.** We need the current tools inside one endpoint.
+  [ToolHive Registry](https://docs.stacklok.com/toolhive/guides-ui/registry)
+  would help people find multiple MCP servers. The
+  [ToolHive desktop UI](https://docs.stacklok.com/toolhive/guides-ui/)
+  targets a different device. We maintain a small phone page that reads
+  live bindings. If we add a registry later, the adapter still checks calls.
+- **A separate loopback origin.** The adapter also serves `/mcp`. Forwarding
+  it directly would give viewers a path to invoke tools. Outside this repo,
+  the lab runs a filter that permits only `GET /` and filtered `GET /catalog`.
+  We verified route and method denials. The extra forward needs supervision
+  and a running Mac session.
+- **Cloudflare Tunnel and Access (planned).** An outbound tunnel would avoid
+  opening a router port. Access would check viewer identity at a stable
+  hostname. [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+  give temporary test URLs. The planned setup adds an external dependency
+  and policy administration. An air-gapped deployment would keep the viewer
+  internal and use local identity controls.
 
 ## How an ordinary API becomes a tool
 
