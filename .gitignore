@@ -1,0 +1,16 @@
+*
+!.gitignore
+!README.md
+!api.py
+!adapter.py
+!smoke.py
+!lab.yaml
+!deploy.sh
+!test.sh
+!AGENTS.md
+!watcher.py
+!rbac.yaml
+!inventory-service.yaml
+!policy_test.py
+!lifecycle.sh
+!cleanup.sh
