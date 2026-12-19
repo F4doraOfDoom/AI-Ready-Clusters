@@ -4,6 +4,10 @@ Auto-Kube-MCP turns selected FastAPI operations into MCP tools. This repository 
 
 [Open the illustrated operator walkthrough](#operator-walkthrough)
 
+## Start here
+
+[Open the public Keycloak demo console](https://keycloak.uklisty.dev/admin/console-lab/console/). This instance uses local demo accounts only. The Samba AD sign-in in the walkthrough uses a separate private realm. Neither console login grants access to the Guitar Co editor.
+
 ## Test this repo
 
 The acceptance suite lives on this feature branch. To get it from a fresh checkout, run
