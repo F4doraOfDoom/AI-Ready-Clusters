@@ -106,12 +106,31 @@ def stock_list(state: State) -> list[State]:
 
 
 def reserve(state: State) -> str:
-    if state["status"] == "reserved":
-        return "stock.reserved"  # Deliberate redelivery with the original event ID.
-    if state["status"] != "available" or state["stock"][SKU] <= 0:
+    # Only Inventory loads the optional API. The platform owns the tracer provider.
+    try:
+        from opentelemetry import trace
+    except ImportError:
+        from contextlib import nullcontext
+
+        reservation = nullcontext()
+    else:
+        reservation = trace.get_tracer(__name__).start_as_current_span("inventory.reserve")
+
+    with reservation as span:
+        if state["status"] == "reserved":
+            outcome = "replay"  # Republish the original event without decrementing again.
+        elif state["status"] != "available" or state["stock"][SKU] <= 0:
+            outcome = "conflict"
+        else:
+            state["stock"][SKU] -= 1
+            state["status"] = "reserved"
+            outcome = "reserved"
+        if span is not None:
+            span.set_attribute("inventory.outcome", outcome)
+
+    # A 409 is a normal business decision. Keep it out of span exception events.
+    if outcome == "conflict":
         raise Conflict
-    state["stock"][SKU] -= 1
-    state["status"] = "reserved"
     return "stock.reserved"
 
 

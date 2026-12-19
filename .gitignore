@@ -55,3 +55,10 @@
 !acceptance/shop/web/*.js
 !acceptance/shop/web/*.css
 !acceptance/shop/web/*.svg
+
+# Approved, reviewed Grafana walkthrough captures only.
+!docs/
+!docs/tracing/
+!docs/tracing/find.gif
+!docs/tracing/reserve.gif
+!docs/tracing/rabbit.gif

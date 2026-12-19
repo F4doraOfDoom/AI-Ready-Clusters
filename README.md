@@ -2,7 +2,7 @@
 
 Auto-Kube-MCP turns approved FastAPI routes into MCP tools. The Kubernetes lab tests who can call them and how rate limits apply.
 
-[Operator walkthrough](#operator-walkthrough) · [Test and setup](#test-this-repo) · [Lab architecture](#what-the-acceptance-test-proves) · [Service discovery](#how-it-works)
+[Operator walkthrough](#operator-walkthrough) · [Test and setup](#test-this-repo) · [Grafana traces](#guitar-co-tracing) · [Lab architecture](#what-the-acceptance-test-proves) · [Service discovery](#how-it-works)
 
 ## Start here
 
@@ -47,7 +47,7 @@ Start the private browser client and sign in with the newly created user. The Sh
 
 Open **Inspect verified claim**. AD owns Showroom membership and Keycloak maps it into the token. The callback checked the signature, issuer, audience and expiry. The user could not list admin users. The separate `showroom_roles` claim reflects Keycloak membership in **Showroom Viewers**. After testing, remove your memberships and delete your test user.
 
-### 5. Review the [Cedar policy in Git](acceptance/chain/sidecar.py#L7-L11)
+### 5. Review the [Cedar policy in Git](acceptance/chain/sidecar.py#L13-L17)
 ![The baseline policy generator open in Vim with its call_tool rule selected](docs/steps/cedar.gif)
 
 In the baseline fixture, review the tool list and the condition for each permit rule. The write requires ChainWriters. Change policy through review and redeploy the fixture to apply it. The editor shows the policy source, and vMCP evaluates the generated rules.
@@ -109,6 +109,31 @@ The runner creates a private K3s VM with temporary credentials and leaves your K
 - **Fast check** with Python 3.10+ from the repository root — `(cd acceptance && python3 -m unittest discover -s tests)`.
 - **Interactive shop** — use `KEEP_LAB=1` on the initial run and follow the [loopback preview](acceptance/README.md#guitar-co) and [cleanup](acceptance/README.md#cleanup) instructions.
 - **Browser options, versions and diagnostics** — see the [acceptance guide](acceptance/README.md).
+
+## Guitar Co tracing
+
+**Private preview.** The three recordings below come from a real local Grafana Viewer session with synthetic requests. The public storefront is a static snapshot. No hosted Grafana or public trace login is available. The six-service K3s rollout and its Cilium checks still need a fresh VM.
+
+**Enable tracing for one fresh cluster** with `ARC_TRACING=1 KEEP_LAB=1 ./test-e2e` from this branch. Follow the [test prerequisites](#test-this-repo) and add Helm 3, Chrome, **7 GiB of available guest RAM** and a 24 GiB sparse disk. The runner refuses elevated Mac memory pressure. Follow the [private viewer and cleanup steps](acceptance/tracing/README.md#open-the-viewer-and-roll-back) after a passing run. Omit `ARC_TRACING` to keep the original profile.
+
+K3s starts with Cilium and Hubble. Kubernetes admission selects six FastAPI containers for OpenTelemetry Python instrumentation. The platform also configures native tracing in Keycloak, ToolHive vMCP and Envoy Gateway. The OpenTelemetry Collector filters OTLP spans before sending them to Tempo. Grafana reads Tempo through a private data source. Only [Inventory’s reservation decision](acceptance/shop/workflow.py#L108) adds a business span. Other services, deployment templates and Dockerfiles stay unchanged.
+
+### 1. Find a reservation in Grafana · Local recording
+![Grafana Viewer opening the trace ID for a Guitar Co POST /reserve request](docs/tracing/find.gif)
+
+Open **Guitar Co traces**. Choose a `POST /reserve` trace ID and **View this trace**. The detail dashboard shows the HTTP request and its child. Trace IDs change each run.
+
+### 2. Inspect Inventory’s decision · Local recording
+![Expanding inventory.reserve to read the reserved outcome and then opening the HTTP parent for its correlation ID](docs/tracing/reserve.gif)
+
+Select **inventory.reserve**. Its `inventory.outcome` is `reserved`, `replay` or `conflict`. It records the decision before commit. Open **POST /reserve** to find the Inventory-side `correlation_id`.
+
+### 3. Follow the delivery to Fulfillment · Local recording
+![Matching the HTTP correlation ID to the RabbitMQ conversation ID on a Fulfillment consumer span](docs/tracing/rabbit.gif)
+
+Use **Back to traces**. Open a matching `rabbitmq.publish` trace and select **rabbitmq.receive**. Compare `messaging.conversation_id` with the HTTP UUID, ignoring hyphens. The outbox stores the UUID but drops the W3C parent. Pika starts a new trace at publication and carries it to the consumer. Both deliveries reused the event ID. Fulfillment created one pick.
+
+**What ran locally** · Six FastAPI apps emitted server spans for denied requests with Python startup injection. The recorded reservation and replay used Uvicorn, a SQLite test adapter, RabbitMQ 4.4.2, OpenTelemetry Collector 0.164.0, Tempo 3.1.2 and Grafana 13.2.3. [Reproduction, version differences and gaps](acceptance/tracing/README.md) cover PostgreSQL, the MCP relay, Hubble and the unverified cluster path.
 
 ## What the acceptance test proves
 

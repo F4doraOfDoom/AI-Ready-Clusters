@@ -1,0 +1,423 @@
+# Disposable, single-node trace storage. The launcher owns the namespace and
+# creates the two credentials before applying these namespaced resources.
+apiVersion: v1
+kind: ConfigMap
+metadata: {namespace: tracing, name: collector}
+data:
+  config.yaml: |
+    extensions:
+      health_check: {endpoint: "0.0.0.0:13133"}
+    receivers:
+      otlp:
+        protocols:
+          grpc: {endpoint: "0.0.0.0:4317"}
+          http: {endpoint: "0.0.0.0:4318"}
+    processors:
+      memory_limiter: {check_interval: 1s, limit_mib: 122, spike_limit_mib: 24}
+      # Filter BEFORE batching or export. Never send raw events, span links
+      # or unexpected resource identities to storage. No debug exporter.
+      filter/boundary:
+        error_mode: propagate
+        trace_conditions:
+          - 'resource.attributes["service.name"] == nil or not IsMatch(resource.attributes["service.name"], "^(guitar-(inventory|orders|fulfillment|delivery|catalog|payments|identity)|envoy|vmcp)$")'
+          - 'Len(span.links) > 0'
+          - 'spanevent.name != nil'
+      transform/safe:
+        error_mode: propagate
+        trace_statements:
+          - context: resource
+            statements:
+              - 'keep_keys(resource.attributes, ["service.name"])'
+              - 'set(resource.schema_url, "")'
+          - context: scope
+            statements:
+              - 'delete_matching_keys(scope.attributes, ".*")'
+              - 'set(scope.name, "lab")'
+              - 'set(scope.version, "")'
+              - 'set(scope.schema_url, "")'
+          - context: span
+            statements:
+              - 'set(span.trace_state, "")'
+              - 'set(span.status.message, "")'
+              # Values may be client-controlled even if the attribute name is safe.
+              # Construct a new allowlist in the per-span scratch map.
+              - 'set(span.cache["inventory.outcome"], span.attributes["inventory.outcome"]) where resource.attributes["service.name"] == "guitar-inventory" and IsMatch(span.attributes["inventory.outcome"], "^(reserved|replay|conflict)$")'
+              - 'set(span.cache["messaging.message.id"], span.attributes["messaging.message.id"]) where IsMatch(span.attributes["messaging.message.id"], "^(DEMO-1:reserved|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$")'
+              - 'set(span.cache["messaging.conversation_id"], span.attributes["messaging.conversation_id"]) where IsMatch(span.attributes["messaging.conversation_id"], "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")'
+              - 'set(span.cache["correlation_id"], span.attributes["http.request.header.x_correlation_id"][0]) where IsList(span.attributes["http.request.header.x_correlation_id"]) and Len(span.attributes["http.request.header.x_correlation_id"]) == 1 and IsMatch(span.attributes["http.request.header.x_correlation_id"][0], "^([a-f0-9]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$")'
+              - 'set(span.cache["http.response.status_code"], span.attributes["http.response.status_code"]) where IsInt(span.attributes["http.response.status_code"]) and span.attributes["http.response.status_code"] >= 100 and span.attributes["http.response.status_code"] <= 599'
+              - 'set(span.cache["http.response.status_code"], span.attributes["http.status_code"]) where IsInt(span.attributes["http.status_code"]) and span.attributes["http.status_code"] >= 100 and span.attributes["http.status_code"] <= 599'
+              - 'set(span.cache["messaging.system"], "rabbitmq") where span.attributes["messaging.system"] == "rabbitmq"'
+              - 'set(span.cache["db.system.name"], span.attributes["db.system.name"]) where IsMatch(span.attributes["db.system.name"], "^(postgresql|redis)$")'
+              - 'set(span.cache["db.system.name"], span.attributes["db.system"]) where IsMatch(span.attributes["db.system"], "^(postgresql|redis)$")'
+              - 'set(span.name, span.attributes["mcp.method.name"]) where resource.attributes["service.name"] == "vmcp" and IsMatch(span.attributes["mcp.method.name"], "^tools/(call|list)$")'
+              - 'set(span.attributes, span.cache)'
+              - 'set(span.name, "operation") where not IsMatch(span.name, "^(inventory[.]reserve|tools/(list|call)|[Gg]uitar[.]events (send|receive|publish|process)|GET|POST|(GET|POST) /(items|status|create|reserve|release|authorize|capture|refund|void|dispatch)|SELECT|UPDATE|INSERT)$")'
+              - 'set(span.name, "rabbitmq.publish") where span.attributes["messaging.system"] == "rabbitmq" and span.kind == SPAN_KIND_PRODUCER'
+              - 'set(span.name, "rabbitmq.receive") where span.attributes["messaging.system"] == "rabbitmq" and span.kind == SPAN_KIND_CONSUMER'
+      batch: {timeout: 1s, send_batch_size: 128, send_batch_max_size: 256}
+    exporters:
+      otlp_grpc:
+        endpoint: tempo.tracing.svc:4317
+        tls: {insecure: true}
+        sending_queue: {queue_size: 32, num_consumers: 2}
+        retry_on_failure: {max_elapsed_time: 30s}
+    service:
+      extensions: [health_check]
+      telemetry:
+        logs: {level: error}
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, filter/boundary, transform/safe, batch]
+          exporters: [otlp_grpc]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {namespace: tracing, name: tempo}
+data:
+  config.yaml: |
+    target: all
+    usage_report: {reporting_enabled: false}
+    server:
+      http_listen_port: 3200
+      log_level: warn
+    distributor:
+      receivers:
+        otlp:
+          protocols:
+            grpc: {endpoint: "0.0.0.0:4317"}
+    ingester:
+      lifecycler:
+        ring:
+          kvstore: {store: inmemory}
+          replication_factor: 1
+      max_block_duration: 5m
+    compactor:
+      compaction: {block_retention: 2h}
+    storage:
+      trace:
+        backend: local
+        wal: {path: /var/tempo/wal}
+        local: {path: /var/tempo/blocks}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {namespace: tracing, name: grafana}
+data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: "Guitar Co"
+        type: file
+        allowUiUpdates: false
+        options: {path: /etc/tracing/dashboards}
+  guitar.json: |
+    {
+      "title": "Guitar Co traces", "uid": "guitar-traces", "schemaVersion": 39,
+      "editable": false, "time": {"from": "now-30m", "to": "now"},
+      "panels": [
+        {
+          "id": 1, "title": "Recent traces · select a trace ID", "type": "table",
+          "gridPos": {"x": 0, "y": 0, "h": 9, "w": 24},
+          "datasource": {"type": "tempo", "uid": "tempo"},
+          "fieldConfig": {"defaults": {}, "overrides": [{
+            "matcher": {"id": "byRegexp", "options": "^(Trace ID|traceID)$"},
+            "properties": [{"id": "custom.width", "value": 312}, {"id": "links", "value": [{
+              "title": "View this trace", "targetBlank": false,
+              "url": "/d/guitar-trace/guitar-co-detail?var-traceid=${__value.raw}&from=${__from}&to=${__to}"
+            }]}]
+          }]},
+          "targets": [{
+            "refId": "A", "queryType": "traceql", "tableType": "traces", "limit": 40,
+            "query": "{resource.service.name=~\"guitar-.*|vmcp|envoy\"}"
+          }]
+        },
+        {
+          "id": 3, "title": "Inventory · HTTP requests and reservation outcomes", "type": "table",
+          "gridPos": {"x": 0, "y": 9, "h": 10, "w": 24},
+          "datasource": {"type": "tempo", "uid": "tempo"},
+          "fieldConfig": {"defaults": {}, "overrides": [{
+            "matcher": {"id": "byRegexp", "options": "^(Span ID|spanID)$"},
+            "properties": [{"id": "links", "value": [{
+              "title": "View this trace", "targetBlank": false,
+              "url": "/d/guitar-trace/guitar-co-detail?var-traceid=${__data.fields.traceIdHidden}&from=${__from}&to=${__to}"
+            }]}]
+          }]},
+          "targets": [{
+            "refId": "C", "queryType": "traceql", "tableType": "spans", "limit": 20,
+            "query": "{resource.service.name=\"guitar-inventory\" && (name=\"inventory.reserve\" || span.correlation_id != nil)} | select(span.inventory.outcome, span.correlation_id)"
+          }]
+        },
+        {
+          "id": 4, "title": "RabbitMQ · publish and receive", "type": "table",
+          "gridPos": {"x": 0, "y": 19, "h": 10, "w": 24},
+          "datasource": {"type": "tempo", "uid": "tempo"},
+          "fieldConfig": {"defaults": {}, "overrides": [{
+            "matcher": {"id": "byRegexp", "options": "^(Span ID|spanID)$"},
+            "properties": [{"id": "links", "value": [{
+              "title": "View this trace", "targetBlank": false,
+              "url": "/d/guitar-trace/guitar-co-detail?var-traceid=${__data.fields.traceIdHidden}&from=${__from}&to=${__to}"
+            }]}]
+          }]},
+          "targets": [{
+            "refId": "D", "queryType": "traceql", "tableType": "spans", "limit": 20,
+            "query": "{span.messaging.system=\"rabbitmq\"} | select(name, span.messaging.message.id, span.messaging.conversation_id)"
+          }]
+        }
+      ]
+    }
+  detail.json: |
+    {
+      "title": "Guitar Co detail", "uid": "guitar-trace", "schemaVersion": 39,
+      "editable": false, "time": {"from": "now-30m", "to": "now"},
+      "links": [{"title": "Back to traces", "type": "link", "url": "/d/guitar-traces/guitar-co-traces", "targetBlank": false}],
+      "templating": {"list": [{
+        "name": "traceid", "label": "Trace ID", "type": "textbox",
+        "query": "", "current": {"text": "", "value": ""}, "hide": 0
+      }]},
+      "panels": [
+        {
+          "id": 2, "title": "Trace detail · ${traceid}", "type": "traces",
+          "gridPos": {"x": 0, "y": 0, "h": 21, "w": 24},
+          "datasource": {"type": "tempo", "uid": "tempo"},
+          "targets": [{"refId": "B", "queryType": "traceql", "query": "${traceid}"}]
+        }
+      ]
+    }
+  tempo.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Tempo
+        uid: tempo
+        type: tempo
+        access: proxy
+        url: http://tempo.tracing.svc:3200
+        isDefault: true
+        editable: false
+---
+apiVersion: v1
+kind: Service
+metadata: {namespace: tracing, name: collector}
+spec:
+  selector: {app: collector}
+  ports:
+    - {name: grpc, port: 4317, targetPort: 4317}
+    - {name: http, port: 4318, targetPort: 4318}
+---
+apiVersion: v1
+kind: Service
+metadata: {namespace: tracing, name: tempo}
+spec:
+  selector: {app: tempo}
+  ports:
+    - {name: grpc, port: 4317, targetPort: 4317}
+    - {name: http, port: 3200, targetPort: 3200}
+---
+apiVersion: v1
+kind: Service
+metadata: {namespace: tracing, name: grafana}
+spec:
+  selector: {app: grafana}
+  ports: [{name: http, port: 3000, targetPort: 3000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {namespace: tracing, name: isolated}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {namespace: tracing, name: collector}
+spec:
+  podSelector: {matchLabels: {app: collector}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}
+          podSelector:
+            matchExpressions:
+              - {key: system, operator: In, values: [inventory, orders, fulfillment, delivery, catalog, payments]}
+              - {key: app, operator: In, values: [guitar-inventory, guitar-orders, guitar-fulfillment, guitar-delivery, guitar-catalog, guitar-payments]}
+      ports: [{port: 4318}]
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ad-test}}
+          podSelector: {matchLabels: {app: chain}}
+      ports: [{port: 4318}, {port: 4317}]
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}
+          podSelector: {matchLabels: {gateway.envoyproxy.io/owning-gateway-name: chain}}
+      ports: [{port: 4317}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: tempo}}}]
+      ports: [{port: 4317}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {namespace: tracing, name: tempo}
+spec:
+  podSelector: {matchLabels: {app: tempo}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: collector}}}]
+      ports: [{port: 4317}]
+    - from: [{podSelector: {matchLabels: {app: grafana}}}]
+      ports: [{port: 3200}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {namespace: tracing, name: grafana}
+spec:
+  podSelector: {matchLabels: {app: grafana}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: viewer-check}}}]
+      ports: [{port: 3000}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: tempo}}}]
+      ports: [{port: 3200}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {namespace: tracing, name: viewer-check}
+spec:
+  podSelector: {matchLabels: {app: viewer-check}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: grafana}}}]
+      ports: [{port: 3000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {namespace: tracing, name: collector}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: collector}}
+  template:
+    metadata: {labels: {app: collector}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: collector
+          image: docker.io/otel/opentelemetry-collector-contrib:0.164.0@sha256:340c9ca6a36617084c6661bdc4f0fe92b7cda5a805d61673ec8db375fddc522b
+          args: [--config=/etc/tracing/config.yaml]
+          env:
+            - {name: GOMEMLIMIT, value: 112MiB}
+            - {name: GOMAXPROCS, value: "2"}
+          readinessProbe: {httpGet: {path: /, port: 13133}, periodSeconds: 5}
+          securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 30m, memory: 64Mi}
+            limits: {cpu: 400m, memory: 160Mi}
+          volumeMounts: [{name: config, mountPath: /etc/tracing, readOnly: true}]
+      volumes: [{name: config, configMap: {name: collector}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {namespace: tracing, name: tempo}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: tempo}}
+  template:
+    metadata: {labels: {app: tempo}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: tempo
+          image: docker.io/grafana/tempo:2.10.5@sha256:ee21727732c7a7199cb71c3eee9153bbf23f9b0b87619f0555a0cf21a67f1a33
+          args: [-config.file=/etc/tracing/config.yaml]
+          env:
+            - {name: GOMEMLIMIT, value: 220MiB}
+            - {name: GOMAXPROCS, value: "2"}
+          readinessProbe: {httpGet: {path: /ready, port: 3200}, periodSeconds: 5}
+          securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 40m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 320Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/tracing, readOnly: true}
+            - {name: traces, mountPath: /var/tempo}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: config, configMap: {name: tempo}}
+        - {name: traces, emptyDir: {sizeLimit: 512Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 32Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {namespace: tracing, name: grafana}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: grafana}}
+  template:
+    metadata: {labels: {app: grafana}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 472, fsGroup: 472, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: grafana
+          image: docker.io/grafana/grafana:13.2.3@sha256:b28bae15e219c998fb0e0424ed724930cc61b1f61fb404d47c862f9a23f9e572
+          env:
+            - {name: GOMEMLIMIT, value: 272MiB}
+            - {name: GOMAXPROCS, value: "2"}
+            - {name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH, value: /etc/tracing/dashboards/guitar.json}
+            - {name: GF_SECURITY_ADMIN_USER, value: local-bootstrap}
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom: {secretKeyRef: {name: grafana-admin, key: password}}
+            - name: GF_SECURITY_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: grafana-admin, key: signing}}
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
+            - {name: GF_AUTH_LOGIN_MAXIMUM_INACTIVE_LIFETIME_DURATION, value: 15m}
+            - {name: GF_AUTH_LOGIN_MAXIMUM_LIFETIME_DURATION, value: 1h}
+            - {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
+            - {name: GF_USERS_ALLOW_ORG_CREATE, value: "false"}
+            - {name: GF_USERS_AUTO_ASSIGN_ORG_ROLE, value: Viewer}
+            - {name: GF_SECURITY_COOKIE_SECURE, value: "true"}
+            - {name: GF_SECURITY_COOKIE_SAMESITE, value: strict}
+            - {name: GF_SNAPSHOTS_EXTERNAL_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES, value: "false"}
+            - {name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true"}
+            - {name: GF_PLUGINS_PUBLIC_KEY_RETRIEVAL_DISABLED, value: "true"}
+            - {name: GF_UNIFIED_ALERTING_ENABLED, value: "false"}
+            - {name: GF_LIVE_MAX_CONNECTIONS, value: "0"}
+            - name: GF_PLUGINS_DISABLE_PLUGINS
+              value: stackdriver,loki,jaeger,grafana-pyroscope-datasource,influxdb,zipkin,mysql,opentsdb,grafana-postgresql-datasource,prometheus,mssql,elasticsearch
+            - {name: GF_LOG_MODE, value: console}
+            - {name: GF_LOG_LEVEL, value: warn}
+          readinessProbe: {httpGet: {path: /api/health, port: 3000}, periodSeconds: 5}
+          securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 50m, memory: 208Mi}
+            limits: {cpu: 600m, memory: 448Mi}
+          volumeMounts:
+            - {name: datasource, mountPath: /etc/grafana/provisioning/datasources, readOnly: true}
+            - {name: providers, mountPath: /etc/grafana/provisioning/dashboards, readOnly: true}
+            - {name: dashboards, mountPath: /etc/tracing/dashboards, readOnly: true}
+            - {name: data, mountPath: /var/lib/grafana}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: datasource
+          configMap: {name: grafana, items: [{key: tempo.yaml, path: tempo.yaml}]}
+        - name: providers
+          configMap: {name: grafana, items: [{key: dashboards.yaml, path: dashboards.yaml}]}
+        - name: dashboards
+          configMap: {name: grafana, items: [{key: guitar.json, path: guitar.json}, {key: detail.json, path: detail.json}]}
+        - {name: data, emptyDir: {sizeLimit: 128Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 32Mi}}

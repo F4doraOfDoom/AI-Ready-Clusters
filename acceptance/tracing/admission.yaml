@@ -1,0 +1,139 @@
+# v0.165.0 webhook-only mode. No collector controller, cert-manager, leader
+# election or general-purpose operator write access in this disposable VM.
+# store.yaml already denies all ingress and limits egress to DNS. Only
+# API-server traffic on this single-node K3s guest may reach the webhook.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: guitar-injector, namespace: tracing}
+spec:
+  endpointSelector: {matchLabels: {app: guitar-injector}}
+  ingress:
+    - fromEntities: [kube-apiserver, host]
+      toPorts:
+        - ports: [{port: "9443", protocol: TCP}]
+  egress:
+    - toEntities: [kube-apiserver, host]
+      toPorts:
+        - ports: [{port: "6443", protocol: TCP}, {port: "443", protocol: TCP}]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: guitar-injector, namespace: tracing}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: guitar-injector}
+rules:
+  # The namespace informer is cluster scoped, even with --watch-namespace.
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: guitar-injector}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: guitar-injector}
+subjects:
+  - {kind: ServiceAccount, name: guitar-injector, namespace: tracing}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: guitar-injector, namespace: envoy-gateway-system}
+rules:
+  - apiGroups: [opentelemetry.io]
+    resources: [instrumentations]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: guitar-injector, namespace: envoy-gateway-system}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: guitar-injector}
+subjects:
+  - {kind: ServiceAccount, name: guitar-injector, namespace: tracing}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: guitar-injector, namespace: tracing}
+spec:
+  selector: {app: guitar-injector}
+  ports: [{name: webhook, port: 443, targetPort: 9443}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: guitar-injector, namespace: tracing}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: guitar-injector}}
+  template:
+    metadata:
+      labels: {app: guitar-injector}
+    spec:
+      serviceAccountName: guitar-injector
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: webhook
+          image: ghcr.io/open-telemetry/opentelemetry-operator/opentelemetry-operator@sha256:9e842bba0132797da1b75d1baafd00ac14a1047155ce0d4fab02ab4ed8db59f6
+          args:
+            - webhook-server
+            - --watch-namespace=envoy-gateway-system
+            - --ignore-missing-collector-crds=true
+            - --enable-python-instrumentation=true
+            - --metrics-addr=0
+            - --enable-cr-metrics=false
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 36Mi}
+            limits: {cpu: 500m, memory: 128Mi}
+          readinessProbe:
+            httpGet: {path: /readyz, port: 8081}
+            periodSeconds: 2
+          volumeMounts:
+            - name: cert
+              mountPath: /tmp/k8s-webhook-server/serving-certs
+              readOnly: true
+      volumes:
+        - name: cert
+          secret: {secretName: guitar-injector-tls}
+---
+apiVersion: opentelemetry.io/v1alpha1
+kind: Instrumentation
+metadata: {name: guitar, namespace: envoy-gateway-system}
+spec:
+  imagePullPolicy: IfNotPresent
+  exporter:
+    endpoint: http://collector.tracing.svc:4318
+  propagators: [tracecontext]
+  sampler: {type: parentbased_always_on}
+  python:
+    # Native glibc auto-instrumentation 0.66b3 includes FastAPI and Pika.
+    image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python@sha256:a7ded29acf700c2177af8f655281d6f98254762dfe3da4adb4945845b8602f21
+    resourceRequirements:
+      requests: {cpu: 10m, memory: 16Mi}
+      limits: {cpu: 500m, memory: 96Mi}
+    env:
+      # Kubelet expands SYSTEM from the original app env in declaration order.
+      - {name: OTEL_SERVICE_NAME, value: 'guitar-$(SYSTEM)'}
+      - {name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf}
+      - {name: OTEL_TRACES_EXPORTER, value: otlp}
+      - {name: OTEL_METRICS_EXPORTER, value: none}
+      - {name: OTEL_LOGS_EXPORTER, value: none}
+      - {name: OTEL_BSP_SCHEDULE_DELAY, value: '1000'}
+      - {name: OTEL_BSP_MAX_QUEUE_SIZE, value: '256'}
+      - {name: OTEL_BSP_MAX_EXPORT_BATCH_SIZE, value: '64'}
+      - {name: OTEL_PYTHON_FASTAPI_EXCLUDED_URLS, value: '/health$'}
+      # Avoid tracing the outbox SQL poll every 200 ms or recording SQL,
+      # cache commands and authentication traffic. No baggage or body capture.
+      - {name: OTEL_PYTHON_DISABLED_INSTRUMENTATIONS, value: 'psycopg,redis,dbapi,sqlite3,logging,starlette,system_metrics,httpx,requests,urllib3,urllib,asyncio,threading,exceptions'}
+      - {name: OTEL_INSTRUMENTATION_HTTP_CAPTURE_HEADERS_SERVER_REQUEST, value: x-correlation-id}

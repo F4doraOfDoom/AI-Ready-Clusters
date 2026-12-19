@@ -1,4 +1,10 @@
-import yaml,copy
+import os
+import sys
+from pathlib import Path
+
+import yaml
+
+
 def attach(pod,add,shop=False):
  conf=yaml.safe_load(open('../config.yaml'))
  inc=conf['incomingAuth']
@@ -15,6 +21,11 @@ def attach(pod,add,shop=False):
   from configure import configure
   data=configure(conf)
  else:data={'fixture.py':open('adapter.py').read()}
+ if os.environ.get("ARC_TRACING") == "1":
+  sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+  from tracing.native import enable_keycloak, enable_vmcp
+  enable_vmcp(conf)
+  enable_keycloak(pod['spec']['containers'][0])
  data['config.yaml']=yaml.safe_dump(conf)
  add('ConfigMap','chain-config',data=data)
  if shop:
