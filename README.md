@@ -8,7 +8,7 @@ Auto-Kube-MCP turns approved FastAPI routes into MCP tools. The Kubernetes lab t
 
 [Open the writable AD sandbox](https://ad.uklisty.dev/templates/login.php). Leave `signup-operator` selected and enter the intentionally public demo password `Showroom-Fixtures-26`.
 
-**Use fictional data and throwaway passwords only.** Everyone shares eight slots. Anyone with the demo login can create users, edit display names, delete records and change Showroom membership. All slots clear together every 30 minutes. The sandbox allows six login attempts and 30 form submissions per minute across visitors. If you see HTTP 429, wait a minute.
+**Use fictional data and throwaway passwords only.** Everyone shares eight slots. Anyone with the demo login can create users, edit display names, delete records and change Showroom membership. There is no automatic reset. Records stay until a visitor deletes them or the owner resets the sandbox manually. The disposable lab has no durable backup. The sandbox allows six login attempts and 30 form submissions per minute across visitors. If you see HTTP 429, wait a minute.
 
 [Open the public Keycloak demo console](https://keycloak.uklisty.dev/admin/console-lab/console/). This instance uses local demo accounts only. The Samba AD sign-in in the walkthrough uses a separate private realm. The console does not grant access to the Guitar Co editor.
 
