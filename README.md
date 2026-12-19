@@ -95,7 +95,7 @@ The [read-only origin guide](acceptance/storefront/README.md) describes a separa
 | [Keycloak demo](https://keycloak.uklisty.dev/) | Separate tunnel route → dedicated Envoy proxy → native Keycloak console | Synthetic local accounts only. The demo editor updated one visitor and restored it. Anonymous and ordinary writes returned 401 and 403. |
 | Private interactive shop | Employee sign-in → Keycloak → FastAPI Catalog → PostgreSQL | The new header opened login at phone and desktop widths. A focused test with local Keycloak users verified the editor save and rollback and denied an ordinary user. The separate full lab uses Samba AD. |
 
-The two public sites are independent of the disposable test and each other. The console cannot edit the shop. See the [restricted console example](acceptance/console/README.md) for route and identity boundaries. LAM user provisioning and the custom read-only ToolHive status page remain private experiments. Neither is part of the public release.
+The hosted shop, console and status page run independently of the disposable test. The console cannot edit the shop. See the [restricted console example](acceptance/console/README.md) for route and identity boundaries. LAM user provisioning remains private. The ToolHive guest page exposes only sampled synthetic status.
 
 ### Inside the FastAPI services
 
@@ -113,7 +113,7 @@ Focused Chrome checks on the retained K3s guest verified login, a saved edit in 
 
 ## Operator walkthrough
 
-These recordings follow a lab operator across **separate test identities**. Start with a disposable user in the private directory sandbox. The read-only agent and catalog editor already have their own grants. Creating a Samba account grants neither. Only the two shopping steps are public. The public Keycloak demo uses separate local accounts.
+These recordings follow a lab operator across **separate test identities**. Start with a disposable user in the private directory sandbox. The read-only agent and catalog editor already have their own grants. Creating a Samba account grants neither. Steps 8–10 have public browser links. The public Keycloak demo uses separate local accounts.
 
 The full acceptance lab requires the prerequisites above. The private LAM registrar, Showroom test realm, diagnostic callback and status viewer were separate operator checks. Running the acceptance command does not create these extra interfaces. The recordings omit password entry, session details and access tokens. The terminal clips show selected lines from actual test output.
 
@@ -152,10 +152,12 @@ Switch to the lab's read-only agent. Initialize MCP, list tools and call stock_r
 
 Call stock_flag by its known name with the same identity. The tool was absent from discovery and the direct call returned 403. Hiding the tool alone would be insufficient.
 
-### 8. Refresh the status view · Private browser
+### 8. Refresh the [public ToolHive status page](https://toolhive.uklisty.dev/)
 ![Custom ToolHive page refreshing its timestamp and showing two visible tools](docs/steps/status.gif)
 
-Refresh to run a readiness check and authenticated tools/list. The count belongs to the test client. This custom page cannot invoke tools, change permissions, edit Registry entries or administer ToolHive.
+Use the intentionally public demo username `status-guest` and password `TwoTools-Preview-26` in the browser prompt. Refresh to see the latest readiness result, tool count and UTC check time. A private test client samples vMCP `tools/list`. Its sample expires after three minutes.
+
+The recording shows the private test. The public guest can only view status. This page cannot invoke tools, change permissions, edit Registry entries or administer ToolHive.
 
 ### 9. Search the [public Guitar Co collection](https://guitarco.uklisty.dev/)
 ![Filtering the six-guitar collection to Harbor](docs/steps/browse.gif)
