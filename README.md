@@ -6,7 +6,9 @@ Auto-Kube-MCP turns selected FastAPI operations into MCP tools. This repository 
 
 ## Start here
 
-[Open the public Keycloak demo console](https://keycloak.uklisty.dev/admin/console-lab/console/). This instance uses local demo accounts only. The Samba AD sign-in in the walkthrough uses a separate private realm. Neither console login grants access to the Guitar Co editor.
+[Open the public Keycloak demo console](https://keycloak.uklisty.dev/admin/console-lab/console/). This instance uses local demo accounts only. The Samba AD sign-in in the walkthrough uses a separate private realm. The console does not grant access to the Guitar Co editor.
+
+**Try the sign-in boundary** with the intentionally public fixture `console-guest` and password `SignIn-Only-26`. A successful login ends with **access denied**. This guest has no console permissions. It cannot see the Users list or edit the visitor. The edit described below was tested with a separate, private administrator.
 
 ## Test this repo
 
