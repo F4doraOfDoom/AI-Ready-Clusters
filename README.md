@@ -12,10 +12,10 @@ Auto-Kube-MCP turns selected FastAPI operations into MCP tools. This repository 
 
 ## Test this repo
 
-The acceptance suite lives on this feature branch. To get it from a fresh checkout, run
+Clone the repository to run the acceptance suite from a fresh checkout.
 
 ```sh
-git clone --branch feature/ai-ready-clusters-lab --single-branch https://github.com/F4doraOfDoom/AI-Ready-Clusters.git
+git clone https://github.com/F4doraOfDoom/AI-Ready-Clusters.git
 cd AI-Ready-Clusters
 ```
 
@@ -255,7 +255,7 @@ From the lab directory containing `labctl`, run in terminal A
 
 ```bash
 export LABCTL="$PWD/labctl"
-git clone --branch feature/ai-ready-clusters-lab --single-branch https://github.com/F4doraOfDoom/AI-Ready-Clusters.git
+git clone https://github.com/F4doraOfDoom/AI-Ready-Clusters.git
 cd AI-Ready-Clusters
 ./deploy.sh && ./test.sh && ./forward.sh
 ```
