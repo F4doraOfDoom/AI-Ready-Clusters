@@ -2,7 +2,7 @@
 
 This optional release uses the same storefront, six original illustrations and synthetic seed records as [the interactive shop](../README.md#guitar-co). It has no connection to the test VM. Later employee edits and reservations stay in the private lab. The release contains no employee code, identity service, database connection or MCP endpoint. The default test never deploys it.
 
-A dedicated K3s guest passed private TLS and Chrome checks. No public DNS record, tunnel or external phone test is part of this release.
+A dedicated K3s guest passed private TLS and Chrome checks. A separately operated deployment passed external HTTPS checks through an existing tunnel. Rendering these manifests does not publish DNS or create a tunnel. A physical phone was not part of the automated checks.
 
 ## Render and review
 

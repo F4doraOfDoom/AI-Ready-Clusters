@@ -44,7 +44,7 @@ Before quota assertions, the harness verifies wrong-audience and unauthorized re
 
 ## Guitar Co
 
-For the separate read-only snapshot, see [private origin staging](storefront/README.md). It runs independently of the acceptance test and omits employee access.
+For the separate read-only snapshot, see [read-only origin guide](storefront/README.md). It runs independently of the acceptance test and omits employee access.
 
 The default command runs the original authorization test first. Only after that passes, the same disposable guest switches from the three baseline tools to Guitar Co. Use `BASELINE_ONLY=1 ./test-e2e` for the original fixture alone. A full pass ends with `PASS baseline and Guitar Co`.
 
@@ -83,7 +83,7 @@ uv run --no-project --python 3.12 --with fastapi==0.116.1 --with httpx==0.28.1 -
 
 ## Employee catalog access
 
-Run the retained preview described above. Follow **Employee login** from the footer, then **Sign in with Keycloak**. The test signs in with the disposable AD credentials generated in the ad-test namespace. Authorized lab operators can use their private Kubernetes secret viewer for the matching entry in ad-users. Never paste credentials into chat, files or logs. The automated test needs no manual credentials.
+Run the retained preview described above. Select **Employee sign-in** in the header, then **Sign in with Keycloak**. The test signs in with the disposable AD credentials generated in the ad-test namespace. Authorized lab operators can use their private Kubernetes secret viewer for the matching entry in ad-users. Never paste credentials into chat, files or logs. The automated test needs no manual credentials.
 
 1. Sign in as Casey (username `casey`), who belongs to CatalogEditors. Choose a guitar, change its display name and USD price, and select **Save changes**. Reopen its product page to verify. Leave editor drops the local token. Each new login prompts for authentication.
 2. Alice has workflow privileges but lacks CatalogEditors. Signing in as `alice` shows a denial and a direct PATCH also fails. Shoppers can browse and use saved items without signing in.

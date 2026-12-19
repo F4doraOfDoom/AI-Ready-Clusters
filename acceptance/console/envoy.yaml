@@ -1,0 +1,230 @@
+static_resources:
+  listeners:
+  - name: demo
+    address:
+      socket_address:
+        address: 0.0.0.0
+        port_value: 8443
+    listener_filters:
+    - name: envoy.filters.listener.tls_inspector
+      typed_config:
+        '@type': type.googleapis.com/envoy.extensions.filters.listener.tls_inspector.v3.TlsInspector
+    filter_chains:
+    - filter_chain_match:
+        server_names:
+        - console.example.test
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          '@type': type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+          common_tls_context:
+            tls_certificates:
+            - certificate_chain:
+                filename: /tls/public
+              private_key:
+                filename: /tls/tls.pem
+      filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          '@type': type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: demo
+          path_with_escaped_slashes_action: REJECT_REQUEST
+          normalize_path: true
+          stream_idle_timeout: 30s
+          route_config:
+            name: demo
+            virtual_hosts:
+            - name: demo
+              domains:
+              - console.example.test
+              request_headers_to_remove:
+              - forwarded
+              - x-forwarded-client-cert
+              - x-real-ip
+              - x-forwarded-prefix
+              - x-original-url
+              - x-http-method-override
+              - x-forwarded-server
+              request_headers_to_add:
+              - header:
+                  key: x-forwarded-host
+                  value: console.example.test
+                append_action: OVERWRITE_IF_EXISTS_OR_ADD
+              - header:
+                  key: x-forwarded-port
+                  value: '443'
+                append_action: OVERWRITE_IF_EXISTS_OR_ADD
+              - header:
+                  key: x-forwarded-proto
+                  value: https
+                append_action: OVERWRITE_IF_EXISTS_OR_ADD
+              - header:
+                  key: x-forwarded-for
+                  value: 127.0.0.1
+                append_action: OVERWRITE_IF_EXISTS_OR_ADD
+              response_headers_to_add:
+              - header:
+                  key: cache-control
+                  value: private, no-store
+                append_action: OVERWRITE_IF_EXISTS_OR_ADD
+              - header:
+                  key: referrer-policy
+                  value: no-referrer
+                append_action: OVERWRITE_IF_EXISTS_OR_ADD
+              routes:
+              - match:
+                  prefix: /
+                  headers:
+                  - name: cf-visitor
+                    string_match:
+                      exact: '{"scheme":"http"}'
+                direct_response:
+                  status: 403
+              - match:
+                  path: /
+                  headers:
+                  - name: :method
+                    string_match:
+                      exact: GET
+                redirect:
+                  path_redirect: /admin/console-lab/console/
+                  response_code: FOUND
+                  strip_query: true
+              - match:
+                  safe_regex:
+                    regex: /admin/realms/console-lab/(ui-ext/info|ui-ext/brute-force-user|users/profile)
+                  headers:
+                  - name: :method
+                    string_match:
+                      safe_regex:
+                        regex: GET|HEAD
+                route:
+                  cluster: kc
+              - match:
+                  safe_regex:
+                    regex: /resources/.*
+                  headers:
+                  - name: :method
+                    string_match:
+                      safe_regex:
+                        regex: GET|HEAD
+                route:
+                  cluster: kc
+              - match:
+                  safe_regex:
+                    regex: /admin/console-lab/console/.*
+                  headers:
+                  - name: :method
+                    string_match:
+                      safe_regex:
+                        regex: GET|HEAD
+                route:
+                  cluster: kc
+              - match:
+                  safe_regex:
+                    regex: /admin/(serverinfo|realms(/console-lab(/users(/[a-f0-9-]+|/count)?)?)?)
+                  headers:
+                  - name: :method
+                    string_match:
+                      safe_regex:
+                        regex: GET|HEAD
+                route:
+                  cluster: kc
+              - match:
+                  safe_regex:
+                    regex: /realms/console-lab/([.]well-known/openid-configuration|login-actions/authenticate)
+                  headers:
+                  - name: :method
+                    string_match:
+                      exact: GET
+                route:
+                  cluster: kc
+              - match:
+                  safe_regex:
+                    regex: /realms/console-lab/protocol/openid-connect/(auth|certs|logout)
+                  headers:
+                  - name: :method
+                    string_match:
+                      exact: GET
+                route:
+                  cluster: kc
+              - match:
+                  safe_regex:
+                    regex: /realms/console-lab/protocol/openid-connect/login-status-iframe[.]html(/init)?
+                  headers:
+                  - name: :method
+                    string_match:
+                      exact: GET
+                route:
+                  cluster: kc
+              - match:
+                  safe_regex:
+                    regex: /realms/console-lab/protocol/openid-connect/3p-cookies/step[12][.]html
+                  headers:
+                  - name: :method
+                    string_match:
+                      exact: GET
+                route:
+                  cluster: kc
+              - match:
+                  safe_regex:
+                    regex: /realms/console-lab/(login-actions/authenticate|protocol/openid-connect/(token|logout))
+                  headers:
+                  - name: :method
+                    string_match:
+                      exact: POST
+                route:
+                  cluster: kc
+              - match:
+                  path: /admin/realms/console-lab/users/00000000-0000-4000-8000-000000000002
+                  headers:
+                  - name: :method
+                    string_match:
+                      exact: PUT
+                route:
+                  cluster: kc
+              - match:
+                  path: /admin/realms/console-lab/users/00000000-0000-4000-8000-000000000002/unmanagedAttributes
+                  headers:
+                  - name: :method
+                    string_match:
+                      exact: GET
+                route:
+                  cluster: kc
+              - match:
+                  path: /admin/realms/console-lab/attack-detection/brute-force/users/00000000-0000-4000-8000-000000000002
+                  headers:
+                  - name: :method
+                    string_match:
+                      exact: GET
+                route:
+                  cluster: kc
+              - match:
+                  path: /admin/realms/console-lab/authentication/required-actions
+                  headers:
+                  - name: :method
+                    string_match:
+                      exact: GET
+                route:
+                  cluster: kc
+              - match:
+                  prefix: /
+                direct_response:
+                  status: 404
+          http_filters:
+          - name: envoy.filters.http.router
+            typed_config:
+              '@type': type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+  - name: kc
+    type: STATIC
+    connect_timeout: 2s
+    load_assignment:
+      cluster_name: kc
+      endpoints:
+      - lb_endpoints:
+        - endpoint:
+            address:
+              socket_address:
+                address: 127.0.0.1
+                port_value: 8080

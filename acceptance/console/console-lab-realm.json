@@ -1,0 +1,59 @@
+{
+  "realm": "console-lab",
+  "displayName": "Synthetic console lab",
+  "enabled": true,
+  "sslRequired": "all",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "loginWithEmailAllowed": false,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "users": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "username": "pilot-console-owner",
+      "firstName": "Console",
+      "lastName": "Owner",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "owner@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "temporary": false,
+          "value": "${CONSOLE_OWNER}"
+        }
+      ],
+      "clientRoles": {
+        "realm-management": [
+          "view-realm",
+          "view-users",
+          "query-users",
+          "manage-users"
+        ]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "username": "pilot-console-visitor",
+      "firstName": "Console",
+      "lastName": "Visitor",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "visitor@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "temporary": false,
+          "value": "${CONSOLE_VISITOR}"
+        }
+      ],
+      "clientRoles": {}
+    }
+  ],
+  "eventsEnabled": false,
+  "adminEventsEnabled": false,
+  "ssoSessionIdleTimeout": 300,
+  "ssoSessionMaxLifespan": 900,
+  "accessTokenLifespan": 75
+}

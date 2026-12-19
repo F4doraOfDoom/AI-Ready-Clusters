@@ -43,7 +43,10 @@ def sign(browser, user, width):
         page.route(url, denied)
     page.set_default_timeout(12000)
     page.goto(base)
-    page.get_by_text("Employee login").click()
+    entry = page.get_by_role("link", name="Employee sign-in", exact=True)
+    box = entry.bounding_box()
+    assert box and box["height"] >= 44 and box["x"] + box["width"] <= width
+    entry.click()
     page.locator("#login").click()
     page.fill("#username", user)
     page.fill("#password", secret("ad-users")[user])

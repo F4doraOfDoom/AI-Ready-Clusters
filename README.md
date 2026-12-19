@@ -77,7 +77,17 @@ To keep the shop for browsing, run `KEEP_LAB=1 ./test-e2e`. Set STATE to the pri
 
 ### Optional read-only storefront
 
-The [private origin guide](acceptance/storefront/README.md) describes a separately staged K3s release for browsing. Envoy Gateway terminates HTTPS and sends only exact GET routes to NGINX. The immutable snapshot uses the six original fixture records and illustrations. It omits employee authentication and has no connection to live stock, databases, MCP or the acceptance guest. The default test never publishes a site.
+The [read-only origin guide](acceptance/storefront/README.md) describes a separately staged K3s release for browsing. Envoy Gateway terminates HTTPS and sends only exact GET routes to NGINX. The immutable snapshot uses the six original fixture records and illustrations. It omits employee authentication and has no connection to live stock, databases, MCP or the acceptance guest. The default test never publishes a site.
+
+### Which demo am I opening?
+
+| Entry point | What it reaches | What was checked |
+|---|---|---|
+| [Guitar Co](https://guitarco.uklisty.dev/) | Cloudflare Tunnel → Envoy Gateway → NGINX snapshot | HTTPS browsing, direct products and assets. Employee editing is absent. |
+| [Keycloak demo](https://keycloak.uklisty.dev/) | Separate tunnel route → dedicated Envoy proxy → native Keycloak console | Synthetic local accounts only. The demo editor updated one visitor and restored it. Anonymous and ordinary writes returned 401 and 403. |
+| Private interactive shop | Employee sign-in → Keycloak → FastAPI Catalog → PostgreSQL | The new header opened login at phone and desktop widths. A focused test with local Keycloak users verified the editor save and rollback and denied an ordinary user. The separate full lab uses Samba AD. |
+
+The two public sites are independent of the disposable test and each other. The console cannot edit the shop. See the [restricted console example](acceptance/console/README.md) for route and identity boundaries. LAM user provisioning and the custom read-only ToolHive status page remain private experiments. Neither is part of the public release.
 
 ### Inside the FastAPI services
 
@@ -85,7 +95,7 @@ The [private origin guide](acceptance/storefront/README.md) describes a separate
 
 ### Employee login
 
-From the storefront footer, select **Employee login** and sign in through Keycloak. The editor supports guitar names and USD prices. Casey belongs to the synthetic AD CatalogEditors group. Alice can operate the order workflow but cannot change prices. Shoppers can browse without signing in.
+In the private interactive shop header, select **Employee sign-in** and sign in through Keycloak. The editor supports guitar names and USD prices. Casey belongs to the synthetic AD CatalogEditors group. Alice can operate the order workflow but cannot change prices. Shoppers can browse without signing in.
 
 **Samba AD → Keycloak → employee portal → FastAPI Catalog → PostgreSQL.** The portal uses authorization code with PKCE. Catalog validates the signed employee token and editor role on every write, including direct requests. The role grants no agent tools. [Demo steps and trust boundaries](acceptance/README.md#employee-catalog-access).
 

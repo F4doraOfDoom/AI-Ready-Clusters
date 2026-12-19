@@ -40,7 +40,8 @@ def bundle():
     html = (
         (web / "index.html")
         .read_text()
-        .replace('<a href="/employee">Employee login</a>', "<small>Demo collection · USD</small>")
+        .replace('<a class="staff" href="/employee">Employee sign-in</a>', "")
+        .replace("<span>Guitar Co.</span>", "<span>Guitar Co.</span> <small>Demo collection · USD</small>")
     )
     js = (web / "shop.js").read_text().replace("link.pathname === '/employee' || ", "")
     files = {
