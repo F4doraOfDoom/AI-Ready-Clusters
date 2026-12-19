@@ -2,7 +2,7 @@
 # Run only in the dedicated demo, without concurrent policy edits.
 set -euo pipefail
 cd "$(dirname "$0")"
-kube() { "${LABCTL:-../labctl}" kubectl -n fastapi-mcp-demo "$@"; }
+kube() { "${LABCTL:-../../../labctl}" kubectl -n fastapi-mcp-demo "$@"; }
 restore() { kube apply -f - < approvals.yaml; }
 pods() {
     kube get pods -o json | python3 -c '

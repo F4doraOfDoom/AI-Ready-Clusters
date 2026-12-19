@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-labctl=${LABCTL:-../labctl}
+labctl=${LABCTL:-../../../labctl}
 ns=fastapi-mcp-demo
 kube() { "$labctl" kubectl -n "$ns" "$@"; }
 
