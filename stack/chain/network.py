@@ -9,7 +9,7 @@ def direct():
  slot='slot-b';keys=secret('chain-clients');mcp=token(slot,keys[slot]);target=token('vmcp',keys['vmcp'],mcp)
  for i,pod in enumerate(pods):
   port=19805+i
-  p=sp.Popen(['../labctl','kubectl','-n',ns,'port-forward','--address=127.0.0.1','pod/'+pod['metadata']['name'],str(port)+':8443'],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
+  p=sp.Popen(['../../acceptance/labctl','kubectl','-n',ns,'port-forward','--address=127.0.0.1','pod/'+pod['metadata']['name'],str(port)+':8443'],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
   try:
    for _ in range(40):
     if p.poll() is not None:raise RuntimeError('gateway forward')

@@ -3,6 +3,7 @@
 !/.gitignore
 !/AGENTS.md
 !/README.md
+!/deploy
 !/test-e2e
 
 !/docs/
@@ -14,10 +15,38 @@
 !/examples/auto-kube-mcp/
 !/examples/auto-kube-mcp/.gitignore
 
-# The disposable lab has its own exclusions for evidence and generated manifests.
+# Only source directories are visible. Generated releases live outside the tree.
+!/stack/
+!/stack/README.md
+!/stack/render.py
+!/stack/smoke.py
+!/stack/config.yaml
+!/stack/vmcp.yaml
+!/stack/chain/
+!/stack/chain/*.py
+!/stack/chain/forward.sh
+!/stack/envoy/
+!/stack/envoy/*.py
+!/stack/envoy/base.yaml
+/stack/envoy/install.yaml
+/stack/envoy/system.yaml
+!/stack/keycloak/
+!/stack/keycloak/keycloak.yaml
+!/stack/keycloak/realm.py
+!/stack/shop/
+!/stack/shop/*.py
+!/stack/shop/activate
+!/stack/shop/stop-forward
+!/stack/shop/catalog.json
+!/stack/shop/web/
+!/stack/shop/web/*.html
+!/stack/shop/web/*.js
+!/stack/shop/web/*.css
+!/stack/shop/web/*.svg
+
+# Keep the acceptance harness and its optional, separately reviewed examples.
 !/acceptance/
-!/acceptance/**/
-!/acceptance/**/.gitignore
+!/acceptance/.gitignore
 !/acceptance/.gitattributes
 !/acceptance/Makefile
 !/acceptance/requirements.txt
@@ -25,15 +54,19 @@
 !/acceptance/labctl
 !/acceptance/preview
 !/acceptance/test-e2e
-!/acceptance/shop/activate
-!/acceptance/shop/stop-forward
-!/acceptance/**/*.md
-!/acceptance/**/*.py
-!/acceptance/**/*.sh
-!/acceptance/**/*.yaml
+!/acceptance/*.md
+!/acceptance/*.py
+!/acceptance/*.sh
+!/acceptance/dc.yaml
+!/acceptance/isolated.yaml
+!/acceptance/tests/
+!/acceptance/tests/test_*.py
+!/acceptance/console/
+!/acceptance/console/README.md
 !/acceptance/console/console-lab-realm.json
-!/acceptance/shop/catalog.json
-!/acceptance/shop/web/*.html
-!/acceptance/shop/web/*.js
-!/acceptance/shop/web/*.css
-!/acceptance/shop/web/*.svg
+!/acceptance/console/envoy.yaml
+!/acceptance/storefront/
+!/acceptance/storefront/.gitignore
+!/acceptance/storefront/README.md
+!/acceptance/storefront/release.py
+!/acceptance/storefront/verify.py

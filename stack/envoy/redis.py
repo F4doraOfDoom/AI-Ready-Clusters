@@ -1,6 +1,6 @@
 import subprocess as sp,secrets,json
 def k(*args,data=None):
- p=sp.run(['../labctl','kubectl','-n','envoy-gateway-system',*args],input=json.dumps(data).encode() if data else None,capture_output=True)
+ p=sp.run(['../../acceptance/labctl','kubectl','-n','envoy-gateway-system',*args],input=json.dumps(data).encode() if data else None,capture_output=True)
  if p.returncode:raise SystemExit('failed '+args[0])
  return p.stdout
 def add(kind,name,api='v1',**kw):k('create','-f','-',data=dict(apiVersion=api,kind=kind,metadata=dict(name=name),**kw))

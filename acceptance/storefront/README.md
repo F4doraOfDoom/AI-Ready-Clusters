@@ -13,7 +13,7 @@ cd acceptance/storefront
 uv run --no-project --python 3.12 --with pyyaml==6.0.3 python release.py shop.example.test > release.yaml
 ```
 
-For staging, use an isolated K3s cluster with NetworkPolicy enforcement, Gateway API, Envoy Gateway v1.10.1, and an accepted `eg-private` GatewayClass backed by a ClusterIP EnvoyProxy. Its parameters reference the `private` EnvoyProxy in `envoy-gateway-system`. Apply [the class manifest](../envoy/base.yaml) with that explicit namespace only on a dedicated cluster. Keep the controller and gateway separate from any administrative or employee workloads. The tested origin used a single Envoy replica. The acceptance suite uses two for its quota experiment.
+For staging, use an isolated K3s cluster with NetworkPolicy enforcement, Gateway API, Envoy Gateway v1.10.1, and an accepted `eg-private` GatewayClass backed by a ClusterIP EnvoyProxy. Its parameters reference the `private` EnvoyProxy in `envoy-gateway-system`. Apply [the class manifest](../../stack/envoy/base.yaml) with that explicit namespace only on a dedicated cluster. Keep the controller and gateway separate from any administrative or employee workloads. The tested origin used a single Envoy replica. The acceptance suite uses two for its quota experiment.
 
 Provision a `kubernetes.io/tls` Secret named `shop-origin` in that namespace for the exact chosen hostname. Keep private keys outside this checkout. Apply the reviewed manifest with an explicitly selected dedicated context. Verify the Gateway is Programmed, the route is Accepted and ResolvedRefs, and only that route is attached. There must be no other routes in this cluster.
 

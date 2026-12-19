@@ -1,4 +1,6 @@
-# AI Ready Clusters
+# Disposable acceptance suite
+
+For the retained product, use the [deployment guide](../stack/README.md). These commands run from the `acceptance/` directory and use a separate, disposable VM.
 
 A disposable acceptance test for a person commissioning a limited agent. Everything runs locally using synthetic identities and data. No workplace account or cloud tenant is required.
 
@@ -10,7 +12,7 @@ On Apple Silicon macOS install Lima with VZ support (tested 2.3.1), uv, curl, Op
 ./test-e2e
 ```
 
-For an installed stable Chrome use `LOCAL_CHROME=1 ./test-e2e`. The Makefile is optional. On a Mac without an accepted Xcode license, use the shell entry point directly. An agent asked to “test this repo” uses the same script. The separate offline smoke check is `python3 -m unittest discover -s tests`.
+For an installed stable Chrome use `LOCAL_CHROME=1 ./test-e2e`. The Makefile is optional. On a Mac without an accepted Xcode license, use the shell entry point directly. An agent asked to “test this repo” uses the same script. With PyYAML 6.0.3 installed, the separate offline smoke check is `python3 -m unittest discover -s tests`.
 
 ## Evidence and boundaries
 
@@ -32,11 +34,11 @@ To close a successful retained lab run `./cleanup "$STATE"` with STATE set to th
 
 The stock image can stall before the first SSH handshake. The runner retries the new guest once after 90 seconds only when its own Lima state shows an SSH wait, there is no SSH host record and no fixture has been installed. It never restarts an existing lab. Kubernetes may create the namespace's default service account asynchronously, so fixture setup waits for it.
 
-The Apple Silicon profile uses K3s v1.37.4+k3s1, Ubuntu 26.04 ARM64, Samba AD DC 4.22.11 on Debian trixie, Keycloak 26.8.3, vMCP 0.81.0, Envoy Gateway 1.10.1, K3s Gateway API CRDs, Envoy 1.40.2, Envoy RLS a7a61514 and Redis 7.4.7. See isolated.yaml, packages.sh, keycloak/, vmcp.yaml and envoy/install.py for pins. PyPI transitive dependencies in the application container and Debian transitive dependencies are not fully locked. Future mirror snapshots may be needed when package versions rotate.
+The Apple Silicon profile uses K3s v1.37.4+k3s1, Ubuntu 26.04 ARM64, Samba AD DC 4.22.11 on Debian trixie, Keycloak 26.8.3, vMCP 0.81.0, Envoy Gateway 1.10.1, K3s Gateway API CRDs, Envoy 1.40.2, Envoy RLS a7a61514 and Redis 7.4.7. See [Lima](isolated.yaml), [packages](packages.sh), [Keycloak](../stack/keycloak/keycloak.yaml), [vMCP](../stack/vmcp.yaml) and [Envoy](../stack/envoy/install.py) for pins. PyPI transitive dependencies in the application container and Debian transitive dependencies are not fully locked. Future mirror snapshots may be needed when package versions rotate.
 
 ### Quota service deadline
 
-[The gateway configuration](envoy/install.py) gives Envoy one second to obtain a quota decision. [Envoy Gateway v1.10.1 defaults to 20 ms](https://github.com/envoyproxy/gateway/blob/v1.10.1/api/v1alpha1/envoygateway_types.go). The limiter still fails closed. A missed decision returns 500, while a confirmed limit returns 429. Never automatically replay a failed call. Its quota may already have been counted.
+[The gateway configuration](../stack/envoy/install.py) gives Envoy one second to obtain a quota decision. [Envoy Gateway v1.10.1 defaults to 20 ms](https://github.com/envoyproxy/gateway/blob/v1.10.1/api/v1alpha1/envoygateway_types.go). The limiter still fails closed. A missed decision returns 500, while a confirmed limit returns 429. Never automatically replay a failed call. Its quota may already have been counted.
 
 A prior clean run returned 500 on the first agent stock read. Its disposable guest had already been removed, so the precise cause is unknown. On an isolated retained guest, delaying the quota Redis by 450 ms reproduced a 500 with both a rate-limit error and an upstream timeout. After increasing the deadline, the same delay passed and a 1.5-second delay still failed closed. This was a controlled read-only MCP probe. The one-command test does not inject delays.
 
@@ -63,19 +65,19 @@ Six independent Python FastAPI deployments share source and use separate Postgre
 
 The browser reads two fixed projections for products and stock. It never calls the broker or writes orders. Playwright compares six cards with the live API at desktop and phone widths and checks navigation, search, filters and saved items. The MCP client matches the displayed SKU, checks stock moves from three to two, then verifies restoration. There is one fixed scenario per fresh VM, no card data, billing, external carriers or payment processor.
 
-The platform reads each live OpenAPI document at setup. [approved.py](shop/approved.py) selects exact method and path pairs without app annotations. [configure.py](shop/configure.py) creates six independent Streamable HTTP bindings in one adapter process. This snapshot requires redeployment on change. The original dynamic Service watcher is a separate experiment. One vMCP endpoint aggregates these bindings. All authenticated fixture users and commissioned agents can use six reads. A reservation agent cannot capture or dispatch. A designated human can create, pay and dispatch. The gateway validates the exchanged guitar-api audience for the whole sandbox and applies route-specific claims. Catalog retains the original quota profile. Other services allow 12 attempts per agent, 24 per human and 40 total per minute. The shop checks a fourth catalog attempt after renewal and independent human and second-agent access. The earlier baseline checks the aggregate ceiling across both replicas.
+The platform reads each live OpenAPI document at setup. [approved.py](../stack/shop/approved.py) selects exact method and path pairs without app annotations. [configure.py](../stack/shop/configure.py) creates six independent Streamable HTTP bindings in one adapter process. This snapshot requires redeployment on change. The original dynamic Service watcher is a separate experiment. One vMCP endpoint aggregates these bindings. All authenticated fixture users and commissioned agents can use six reads. A reservation agent cannot capture or dispatch. A designated human can create, pay and dispatch. The gateway validates the exchanged guitar-api audience for the whole sandbox and applies route-specific claims. Catalog retains the original quota profile. Other services allow 12 attempts per agent, 24 per human and 40 total per minute. The shop checks a fourth catalog attempt after renewal and independent human and second-agent access. The earlier baseline checks the aggregate ceiling across both replicas.
 
 Structured service logs carry correlation IDs across HTTP and event processing. Full tracing, resilience under store failure, production key rotation and real-world federation remain outside this test.
 
 ### Where a request goes
 
-1. [deploy.sources and build_pod](shop/deploy.py) project the Python files into each pod. Uvicorn imports `services:app`. [create_app](shop/services.py) selects the routes for one system and owns the worker and the optional Delivery cache for that app lifetime. The workflow routes rely on the private Envoy and NetworkPolicy boundary. A caller-supplied actor header alone is unsafe outside this lab.
-2. [workflow.SERVICES](shop/workflow.py) pairs each owner’s initial state and read view with its commands and event subscriptions. [approved.ops](shop/approved.py) separately controls what vMCP may publish. Inventory lists six SKUs but a reservation receipt describes only the fixture order.
-3. [storage.load_for_update, save and enqueue](shop/storage.py) keep a state change and its outbox record in one PostgreSQL transaction. A successful request alone does not prove another service processed the event. [events.publish](shop/events.py) waits for RabbitMQ confirmation. A crash before the sent marker commits can cause a second delivery.
-4. [events.receive](shop/events.py) acknowledges after [storage.consume](shop/storage.py) commits the inbox ID and projection. Repeating a reservation deliberately reuses an event ID. Fulfillment counts the replay without creating another task. This fixture assumes one order, trusted publishers and one worker per deployment. There is no poison-message quarantine or distributed transaction.
-5. [employee.authorize and update](shop/employee.py) handle Catalog writes separately. The employee route is absent from the MCP bindings. Delivery uses a revision-specific cache key so a later committed projection cannot read an old tracking result.
+1. [workloads.sources and build_pod](../stack/shop/workloads.py) project the Python files into each pod. Uvicorn imports `services:app`. [create_app](../stack/shop/services.py) selects the routes for one system and owns the worker and the optional Delivery cache for that app lifetime. The workflow routes rely on the private Envoy and NetworkPolicy boundary. A caller-supplied actor header alone is unsafe outside this lab.
+2. [workflow.SERVICES](../stack/shop/workflow.py) pairs each owner’s initial state and read view with its commands and event subscriptions. [approved.ops](../stack/shop/approved.py) separately controls what vMCP may publish. Inventory lists six SKUs but a reservation receipt describes only the fixture order.
+3. [storage.load_for_update, save and enqueue](../stack/shop/storage.py) keep a state change and its outbox record in one PostgreSQL transaction. A successful request alone does not prove another service processed the event. [events.publish](../stack/shop/events.py) waits for RabbitMQ confirmation. A crash before the sent marker commits can cause a second delivery.
+4. [events.receive](../stack/shop/events.py) acknowledges after [storage.consume](../stack/shop/storage.py) commits the inbox ID and projection. Repeating a reservation deliberately reuses an event ID. Fulfillment counts the replay without creating another task. This fixture assumes one order, trusted publishers and one worker per deployment. There is no poison-message quarantine or distributed transaction.
+5. [employee.authorize and update](../stack/shop/employee.py) handle Catalog writes separately. The employee route is absent from the MCP bindings. Delivery uses a revision-specific cache key so a later committed projection cannot read an old tracking result.
 
-For quick checks, run `python3 -m unittest discover -s tests` here with Python 3.10 or later. To test projected imports, operation shapes, worker lifetime and failure handling without starting K3s, run the following in `acceptance/shop`. It downloads local Python dependencies if uncached.
+For quick checks, run `python3 -m unittest discover -s tests` here with Python 3.10 or later and PyYAML 6.0.3. To test projected imports, operation shapes, worker lifetime and failure handling without starting K3s, run the following in `../stack/shop`. It downloads local Python dependencies if uncached.
 
 ```sh
 uv run --no-project --python 3.12 --with fastapi==0.116.1 --with httpx==0.28.1 --with 'psycopg[binary]==3.2.13' --with pika==1.3.2 --with redis==6.4.0 --with 'pyjwt[crypto]==2.10.1' --with pyyaml==6.0.3 python runtime_check.py

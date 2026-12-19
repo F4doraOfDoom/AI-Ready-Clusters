@@ -1,6 +1,6 @@
 """Local FastAPI and transport contracts with the pod dependencies, no live stores.
 
-Run from acceptance/shop. The independent platform policy is the expected
+Run from stack/shop. The independent platform policy is the expected
 surface. Only the files in a deployment's projected volume enter its process.
 """
 
@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
 import approved
-import deploy
+import workloads
 import events
 import storage
 import workflow
@@ -22,8 +22,8 @@ import workflow
 
 def mounted_schema(system: str) -> dict:
     name = "guitar-" + system
-    sources = deploy.sources(system)
-    spec = deploy.build_pod(system, name, sources)
+    sources = workloads.sources(system)
+    spec = workloads.build_pod(system, name, sources)
     volume = next(v for v in spec["volumes"] if v["name"] == "src")
     with TemporaryDirectory() as directory:
         for item in volume["configMap"]["items"]:

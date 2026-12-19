@@ -2,12 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ./stop-forward
-e(){ ../labctl kubectl -n envoy-gateway-system "$@"; }
+e(){ ../../acceptance/labctl kubectl -n envoy-gateway-system "$@"; }
 e delete httproute chain-stock chain-weather chain-flag --ignore-not-found
 e delete backendtrafficpolicy chain --ignore-not-found
 e delete securitypolicy chain-stock chain-weather chain-flag --ignore-not-found
 python configure.py
-../labctl kubectl -n ad-test rollout status deploy/chain --timeout=180s
+../../acceptance/labctl kubectl -n ad-test rollout status deploy/chain --timeout=180s
 bash ../chain/forward.sh >/dev/null 2>&1 &
 for i in {1..100};do
  if curl --noproxy '*' -fsS http://127.0.0.1:19804/realms/chain/.well-known/openid-configuration >/dev/null 2>&1;then break;fi

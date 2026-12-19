@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-SHOP = Path(__file__).resolve().parents[1] / "shop"
+SHOP = Path(__file__).resolve().parents[2] / "stack" / "shop"
 sys.path.insert(0, str(SHOP))
 
 NAMESPACE = "envoy-gateway-system"

@@ -32,6 +32,11 @@ say "Preparing $RUN_ID"
 uv venv --python 3.12 "$STATE/venv"
 source "$STATE/venv/bin/activate"
 uv pip install -q -r requirements.txt
+# Build the same retained workload bundle before allocating a disposable VM.
+# Only the fixture installer supplies disposable namespaces, identity and routes.
+stage=render
+../deploy --output "$STATE/release" |tee -a "$log"
+stage=bootstrap
 if [[ "${LOCAL_CHROME:-}" != 1 ]];then python -m playwright install chromium --only-shell;fi
 python - <<'PY'
 import socket
@@ -62,41 +67,42 @@ touch "$STATE/tagged"
 stage=Envoy
 say 'Installing scoped Envoy Gateway and Redis'
 e(){ ./labctl kubectl -n envoy-gateway-system "$@"; }
-(cd envoy && curl -fsSL --retry 3 https://github.com/envoyproxy/gateway/releases/download/v1.10.1/install.yaml -o install.yaml && python install.py)
-e apply --server-side -f - <envoy/system.yaml >/dev/null
-(cd envoy && python redis.py)
-e apply -f - <envoy/base.yaml
+(cd ../stack/envoy && curl -fsSL --retry 3 https://github.com/envoyproxy/gateway/releases/download/v1.10.1/install.yaml -o install.yaml && python install.py)
+e apply --server-side -f - <../stack/envoy/system.yaml >/dev/null
+(cd ../stack/envoy && python redis.py)
+e apply -f - <../stack/envoy/base.yaml
 e rollout status deploy/envoy-gateway --timeout=180s
 stage=chain
 say 'Starting Keycloak, ToolHive, adapter and FastAPI'
-(cd chain && python gateway.py && python setup.py)
+(cd ../stack/chain && python gateway.py && python setup.py)
 e rollout status deploy/farm --timeout=180s
 e wait gateway/chain --for=condition=Programmed --timeout=180s
 e rollout status deploy/envoy-ratelimit --timeout=180s
-(cd chain && bash forward.sh) >/dev/null 2>&1 &
+(cd ../stack/chain && bash forward.sh) >/dev/null 2>&1 &
 for i in {1..90};do
  if curl --noproxy '*' -fsS http://127.0.0.1:19804/realms/chain/.well-known/openid-configuration >/dev/null 2>&1;then break;fi
  sleep 2
 done
-(cd chain && python probe.py && python negative.py && python policy.py)
+(cd ../stack/chain && python probe.py && python negative.py && python policy.py)
 e wait --for=condition=Ready pods -l gateway.envoyproxy.io/owning-gateway-name=chain --timeout=120s
 sleep 7
-(cd chain && python network.py && python ready.py) |tee -a "$log"
+(cd ../stack/chain && python network.py && python ready.py) |tee -a "$log"
 stage=acceptance
 say 'Running browser, grant, MCP, authorization, quota and expiry checks'
-(cd chain && python suite.py --expiry) |tee -a "$log"
+(cd ../stack/chain && python suite.py --expiry) |tee -a "$log"
 if [[ "${BASELINE_ONLY:-}" != 1 ]];then
  stage=guitar-data
  say 'Guitar Co | Checking data stores, database boundaries and private services'
- (cd shop && python infra.py deploy && python library.py && python deploy.py) |tee -a "$log"
+ (cd ../stack/shop && python infra.py deploy && python library.py && python deploy.py) |tee -a "$log"
  stage=guitar-routing
  say 'Guitar Co | Building six OpenAPI bindings and starting the storefront'
  (
-  cd shop
+  cd ../stack/shop
   trap './stop-forward' EXIT
   ./activate
   curl --noproxy '*' -fsS --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:19809/api/guitars >/dev/null
-  python web_check.py http://127.0.0.1:19809 "../evidence/$RUN_ID.png"
+  python ../smoke.py
+  python web_check.py http://127.0.0.1:19809 "../../acceptance/evidence/$RUN_ID.png"
   python employee_check.py
   python warm.py
   python acceptance.py

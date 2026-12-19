@@ -1,6 +1,10 @@
 """Offline contracts for the single-order fixture. No cluster or service imports."""
 
 import unittest
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "stack"))
 
 from shop import approved, workflow
 

@@ -2,7 +2,7 @@ import json,sys,subprocess as sp,secrets,yaml,base64,copy
 sys.path.insert(0,'../keycloak')
 from realm import realm,client,provider,protocol
 def run(*a,ns='ad-test',obj=None):
- r=sp.run(['../labctl','kubectl','-n',ns,*a],input=json.dumps(obj).encode() if obj else None,capture_output=True)
+ r=sp.run(['../../acceptance/labctl','kubectl','-n',ns,*a],input=json.dumps(obj).encode() if obj else None,capture_output=True)
  if r.returncode:raise SystemExit('kubectl failed '+str(a[:2]))
  return r.stdout
 def apply(d,ns='ad-test'):

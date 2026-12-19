@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 [[ "$RUN_ID" =~ ^arc-[0-9a-f]{10}$ && "$LIMA_HOME" == "$STATE/vm" && "$(cat "$STATE/owner")" == "$RUN_ID" ]]
-[[ "$(../labctl kubectl get ns ad-test -o jsonpath='{.metadata.labels.arc-owner}')" == "$RUN_ID" ]]
+[[ "$(../../acceptance/labctl kubectl get ns ad-test -o jsonpath='{.metadata.labels.arc-owner}')" == "$RUN_ID" ]]
 limactl shell --workdir /tmp "$RUN_ID" sudo bash -ec '
 for port in 19802 19804 19805 19806 19809;do
  for pid in $(ss -lntp "sport = :$port"|sed -n "s/.*127.0.0.1:$port .*kubectl.*,pid=\([0-9]*\),.*/\1/p");do

@@ -1,10 +1,18 @@
 # ![AI Ready Clusters](docs/banner.svg)
 
-Guitar Co is a fictional guitar shop for testing how people and AI agents use six FastAPI services through Kubernetes, Keycloak and MCP.
+Guitar Co is a fictional guitar shop with a browser storefront and six FastAPI services that run on Kubernetes.
 
-[Operator walkthrough](#operator-walkthrough) · [Test and setup](#test-this-repo) · [Find the code](#find-the-code) · [Architecture](#what-the-acceptance-test-proves) · [Service discovery example](#how-it-works)
+[Deployment guide](stack/README.md) · [Operator walkthrough](#operator-walkthrough) · [How it works](#how-it-works) · [Find the code](#find-the-code) · [Test this repo](#test-this-repo)
 
 ## Start here
+
+**Build the private application bundle.** Use Python 3.12 with PyYAML 6.0.3 installed. Run this from the root of the checkout. Choose a new output directory.
+
+```sh
+./deploy --output ../guitar-release
+```
+
+`./deploy` renders the shop, data stores and a private ToolHive vMCP workload offline for review. It leaves clusters and public sites untouched. The [deployment guide](stack/README.md) covers the resources you supply separately, including isolation, credentials, Keycloak, Cedar policy and Envoy routing.
 
 [Browse Guitar Co](https://guitarco.uklisty.dev/) without signing in. The public shop is a **read-only snapshot**. The [private lab](#test-this-repo) runs the full order workflow and employee editor with its own synthetic accounts.
 
@@ -49,7 +57,7 @@ Start the private browser client and sign in with the newly created user. The Sh
 
 Open **Inspect verified claim**. AD owns Showroom membership and Keycloak maps it into the token. The callback checked the signature, issuer, audience and expiry. The user could not list admin users. The separate `showroom_roles` claim reflects Keycloak membership in **Showroom Viewers**. After testing, remove your memberships and delete your test user.
 
-### 5. Review the [Cedar policy in Git](acceptance/chain/sidecar.py#L7-L11)
+### 5. Review the [Cedar policy in Git](stack/chain/sidecar.py#L23-L33)
 ![The baseline policy generator open in Vim with its call_tool rule selected](docs/steps/cedar.gif)
 
 In the baseline fixture, review the tool list and the condition for each permit rule. The write requires ChainWriters. Change policy through review and redeploy the fixture to apply it. The editor shows the policy source, and vMCP evaluates the generated rules.
@@ -96,37 +104,44 @@ Select GC-02. Change the name and price, then save. The check confirmed both the
 
 Restore Harbor and $489.00, then save again. The test reread PostgreSQL to verify both original values. The hosted snapshot did not change.
 
+## Guitar Co
+
+The storefront combines product details from Catalog with stock counts from Inventory. Orders, Payments, Fulfillment and Delivery handle the rest of a fictional purchase. Payments are simulated. The [workflow guide](acceptance/README.md#where-a-request-goes) follows one order through the six services.
+
+## How it works
+
+Each service owns its PostgreSQL data. A stock reservation and its outgoing event commit together. RabbitMQ delivers that event to Fulfillment, which uses the event ID to avoid creating a second pick task on redelivery. Delivery caches tracking results in Redis.
+
+The private lab connects two separately authorized paths to the shop.
+
+- **MCP clients** use one ToolHive vMCP endpoint. Setup reads six OpenAPI schemas and builds tools from the [approved operations](stack/shop/approved.py). Cedar controls which tools a caller can discover and invoke. Envoy Gateway checks the exchanged token before forwarding the request.
+- **Employees** sign in with Keycloak to [edit the catalog](acceptance/README.md#employee-catalog-access). Catalog checks for `CatalogEditors` on every edit. Employee edits are excluded from the MCP allowlist.
+
+## Find the code
+
+| Area | Entry points |
+| --- | --- |
+| Private application | [Deployment guide](stack/README.md), [FastAPI server](stack/shop/services.py), [order and payment rules](stack/shop/workflow.py), [PostgreSQL](stack/shop/storage.py) and [RabbitMQ events](stack/shop/events.py) |
+| Storefront and employee editor | [Browser assets](stack/shop/web/), [web server](stack/shop/webapp.py) and [employee access](stack/shop/employee.py) |
+| Private lab integrations | [Keycloak realm](stack/keycloak/realm.py), [grant broker](stack/chain/broker.py), [MCP and Cedar configuration](stack/shop/configure.py) and [Envoy routes](stack/shop/routing.py) |
+| Tests | [Offline tests](acceptance/tests/), [baseline identity and quota checks](stack/chain/suite.py), [shop scenario](stack/shop/acceptance.py) and [browser checks](stack/shop/web_check.py) |
+| Separately hosted demos | [Read-only storefront](acceptance/storefront/README.md) and [local-account console](acceptance/console/README.md) |
+
 ## Test this repo
 
 Use a trusted, single-user Apple Silicon Mac with Git, Bash, curl, OpenSSL 3, uv and Lima with VZ support (tested with 2.3.1). Put `limactl` on your PATH. Allow 4 virtual CPUs, 4 GiB of guest RAM, an 18 GiB sparse disk and free loopback ports 19800–19809. The first run needs internet access for images, packages and Chromium.
 
-```sh
-git clone https://github.com/F4doraOfDoom/AI-Ready-Clusters.git
-cd AI-Ready-Clusters
-./test-e2e
-```
+From the repository root, run `./test-e2e`. The [acceptance runner](acceptance/test-e2e) uses the same shop workload manifests as the private bundle and adds disposable identity, gateway and test fixtures. See [what the test proves](#what-the-acceptance-test-proves).
 
 The runner creates a private K3s VM with temporary credentials and leaves your Kubernetes context alone. Expect **PASS baseline and Guitar Co** and automatic VM cleanup. Failures exit nonzero. Keep local evidence and VM state private.
 
-- **Fast check** with Python 3.10+ from the repository root — `(cd acceptance && python3 -m unittest discover -s tests)`.
+- **Fast check** with Python 3.10+ and PyYAML 6.0.3 from the repository root — `(cd acceptance && python3 -m unittest discover -s tests)`.
 - **Interactive shop** — use `KEEP_LAB=1` on the initial run and follow the [loopback preview](acceptance/README.md#guitar-co) and [cleanup](acceptance/README.md#cleanup) instructions.
 - **Browser options, versions and diagnostics** — see the [acceptance guide](acceptance/README.md).
 
-## Find the code
-
-The `acceptance/` directory contains both the application and the machinery that runs it. Start with the code for the part you want to change.
-
-| Area | Entry points |
-| --- | --- |
-| Guitar Co application | [FastAPI server](acceptance/shop/services.py), [order and payment rules](acceptance/shop/workflow.py), [PostgreSQL](acceptance/shop/storage.py) and [RabbitMQ events](acceptance/shop/events.py) |
-| Storefront and employee editor | [Browser assets](acceptance/shop/web/), [web server](acceptance/shop/webapp.py) and [employee access](acceptance/shop/employee.py) |
-| Identity and tools | [Keycloak realm](acceptance/keycloak/realm.py), [grant broker](acceptance/chain/broker.py), [approved shop operations](acceptance/shop/approved.py) and [MCP and Cedar configuration](acceptance/shop/configure.py) |
-| Tests | [Offline tests](acceptance/tests/), [baseline identity and quota checks](acceptance/chain/suite.py), [shop scenario](acceptance/shop/acceptance.py) and [browser checks](acceptance/shop/web_check.py) |
-| Optional deployments | [Read-only storefront](acceptance/storefront/README.md), [local-account console](acceptance/console/README.md) and [Auto-Kube-MCP discovery](examples/auto-kube-mcp/README.md) |
-
 ## What the acceptance test proves
 
-The [runner](acceptance/test-e2e) first checks a small stock and weather fixture. After that passes it switches the same disposable cluster to Guitar Co. The public sites stay separate.
+The runner first checks a small stock and weather fixture. After that passes it switches the same disposable cluster to Guitar Co. The public sites stay separate.
 
 ```mermaid
 flowchart TD
@@ -145,14 +160,4 @@ flowchart TD
 
 The broker limits each synthetic user to a preassigned agent and permitted grants. ToolHive vMCP applies Cedar to discovery and direct calls. Keycloak exchanges the agent token for a short-lived token scoped to the backend. A grant change may leave issued tokens valid until expiry.
 
-The test checks denied writes, invalid tokens and per-caller and shared quotas across two Envoy replicas. It uses Samba AD and a single rate limit service and Redis store for quotas. It does not test Windows Server AD, high availability or offline installation.
-
-## Guitar Co
-
-Six FastAPI services share a fictional order ID. Each owns its PostgreSQL state. RabbitMQ carries events between services and a separate Redis cache serves delivery status. The [workflow guide](acceptance/README.md#where-a-request-goes) explains duplicate delivery and the single-order fixture. Payments are simulated.
-
-The private [employee editor](acceptance/README.md#employee-catalog-access) requires a Keycloak token with `CatalogEditors`. Catalog checks every edit. The MCP allowlist excludes employee edits. The [public storefront](acceptance/storefront/README.md) serves a separate read-only snapshot and the [demo console](acceptance/console/README.md) uses local accounts.
-
-## How it works
-
-The [Auto-Kube-MCP example](examples/auto-kube-mcp/README.md) shows automatic Service discovery in isolation. A watcher reads opt-in annotations and an adapter publishes only approved GET routes from five FastAPI apps. Guitar Co builds its own tool list from six OpenAPI schemas and an explicit operation list during setup. Running `./test-e2e` does not require the example.
+The test checks denied writes, invalid tokens and per-caller and shared quotas across two Envoy replicas. A single rate limit service uses a Redis store separate from the Delivery cache. The test covers Samba AD. Windows Server AD, high availability and offline installation remain untested.
