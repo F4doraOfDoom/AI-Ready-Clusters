@@ -1,14 +1,87 @@
-# AI Ready Clusters · Auto-Kube-MCP
+# ![AI Ready Clusters](docs/banner.svg)
 
-Auto-Kube-MCP turns selected FastAPI operations into MCP tools. This repository also includes a separate end-to-end lab that tests who can use a tool, which service receives a call and how much each caller can consume.
+Auto-Kube-MCP turns selected FastAPI operations into MCP tools and lets you test access and rate limits in a disposable Kubernetes lab.
 
-[Open the illustrated operator walkthrough](#operator-walkthrough)
+[Operator walkthrough](#operator-walkthrough) · [Test and setup](#test-this-repo) · [Lab architecture](#what-the-acceptance-test-proves) · [Service discovery](#how-it-works)
 
 ## Start here
 
 [Open the public Keycloak demo console](https://keycloak.uklisty.dev/admin/console-lab/console/). This instance uses local demo accounts only. The Samba AD sign-in in the walkthrough uses a separate private realm. The console does not grant access to the Guitar Co editor.
 
 **Try the sign-in boundary** with the intentionally public fixture `console-guest` and password `SignIn-Only-26`. A successful login ends with **access denied**. This guest has no console permissions. It cannot see the Users list or edit the visitor. The edit described below was tested with a separate, private administrator.
+
+## Operator walkthrough
+
+These recordings follow a lab operator across **separate test identities**. Start with a disposable user in the private directory sandbox. The read-only agent and catalog editor already have their own grants. Creating a Samba account grants neither. Steps 8–10 have public browser links. The public Keycloak demo uses separate local accounts.
+
+The full acceptance lab requires the [test prerequisites](#test-this-repo). The private LAM registrar, Showroom test realm, diagnostic callback and status viewer were separate operator checks. Running the acceptance command does not create these extra interfaces. The recordings omit password entry, session details and access tokens. The terminal clips show selected lines from actual test output.
+
+### 1. Create a synthetic user · Private LAM
+![LAM New user form before and after filling the disposable shoptrial record](docs/steps/create.gif)
+
+In LDAP Account Manager, open **Users → New user** in the dedicated Signup OU. Fill the synthetic name fields, set a unique test password and save. The registrar created the test record in Samba AD over LDAPS. The footage stops before password entry.
+
+### 2. Assign the Showroom group · Private LAM
+![Selecting the test user and returning to the Showroom group with that member](docs/steps/member.gif)
+
+Open **Showroom → Edit members**, select the test user, add it and save. Reopen the group to verify membership. Showroom has no administrative rights.
+
+### 3. Sign in with the Samba account · Private Keycloak
+![Private realm login and successful return to the test callback with credential entry omitted](docs/steps/adlogin.gif)
+
+Start the private browser client and sign in with the newly created user. The private realm uses read-only Samba federation. The callback validates the authorization response and exchanges the code using PKCE.
+
+### 4. Inspect the group claim · Private test callback
+![Expanding the verified group and the denied admin user-list result](docs/steps/claim.gif)
+
+Open **Inspect verified claim** in the test callback. The test verified the signature, issuer, audience and expiry, then checked the Showroom claim. The admin user-list request returned 401. AD owns membership. Keycloak maps it into the token. No Keycloak admin role was granted. We removed the membership and deleted the disposable user after verification.
+
+### 5. Review the [Cedar policy in Git](acceptance/chain/sidecar.py#L7-L11)
+![The baseline policy generator open in Vim with its call_tool rule selected](docs/steps/cedar.gif)
+
+In the baseline fixture, review the tool list and the condition for each permit rule. The write requires ChainWriters. Change policy through review and redeploy the fixture to apply it. The editor shows the policy source, and vMCP evaluates the generated rules.
+
+### 6. Call an allowed read · Private ToolHive vMCP
+![The read-only agent lists stock and weather tools and receives a successful stock read](docs/steps/read.gif)
+
+Switch to the lab's read-only agent. Initialize MCP, list tools and call stock_read. The recorded call returned 200 and the test checked the actor and fixture data. Earlier attempts on this retained lab returned 500 intermittently. This clip shows the successful check and does not establish reliability.
+
+### 7. Verify a denied write · Private ToolHive vMCP
+![Direct stock_flag call by the same read-only identity rejected with HTTP 403](docs/steps/deny.gif)
+
+Call stock_flag by its known name with the same identity. The tool was absent from discovery and the direct call returned 403. Hiding the tool alone would be insufficient.
+
+### 8. Refresh the [public ToolHive status page](https://toolhive.uklisty.dev/)
+![Custom ToolHive page refreshing its timestamp and showing two visible tools](docs/steps/status.gif)
+
+Use the intentionally public demo username `status-guest` and password `TwoTools-Preview-26` in the browser prompt. Refresh to see the latest readiness result, tool count and UTC check time. A private test client samples vMCP `tools/list`. Its sample expires after three minutes.
+
+The recording shows the private test. The public guest can only view status. This page cannot invoke tools, change permissions, edit Registry entries or administer ToolHive.
+
+### 9. Search the [public Guitar Co collection](https://guitarco.uklisty.dev/)
+![Filtering the six-guitar collection to Harbor](docs/steps/browse.gif)
+
+Enter Harbor in search. The hosted snapshot is read-only and uses fixture stock.
+
+### 10. Open [Harbor on the public shop](https://guitarco.uklisty.dev/guitars/GC-02)
+![Opening Harbor from the results to see its price and inventory](docs/steps/open.gif)
+
+Select the Harbor card. Check the SKU, price and available stock on the product page.
+
+### 11. Use Employee sign-in · Private interactive shop
+![Opening the employee entry from the phone-width header and reaching the signed-in editor](docs/steps/login.gif)
+
+Switch to the private shop preview. Select **Employee sign-in → Sign in with Keycloak**. This focused recording uses a temporary Keycloak editor with CatalogEditors membership. An ordinary account received 403. The public snapshot has no employee entry.
+
+### 12. Save a catalog edit · Private interactive shop
+![Changing Harbor to Harbor Studio and saving a price of 490.25 dollars](docs/steps/edit.gif)
+
+Select GC-02. Change the name and price, then save. The check confirmed both the PostgreSQL row and the updated private product page.
+
+### 13. Restore the fixture · Private interactive shop
+![Restoring the name Harbor and its original 489 dollar price](docs/steps/restore.gif)
+
+Restore Harbor and $489.00, then save again. The test reread PostgreSQL to verify both original values. The hosted snapshot did not change.
 
 ## Test this repo
 
@@ -110,79 +183,6 @@ In the private interactive shop header, select **Employee sign-in** and sign in 
 Focused Chrome checks on the retained K3s guest verified login, a saved edit in PostgreSQL and the public product view, rollback, invalid fields and denied writes.
 
 **Verification scope.** The clean staged package passed `LOCAL_CHROME=1 KEEP_LAB=1 ./test-e2e` on Apple Silicon in a new K3s guest. The first agent stock read returned 200. The individual and aggregate limits returned 429, and the expired token returned 401. Guitar Co passed the desktop and phone-width browser checks, employee edit and rollback, order workflow and agent renewal checks. The [quota RPC deadline](acceptance/README.md#quota-service-deadline) remains fail-closed. [See the checks and boundaries](acceptance/README.md#guitar-co).
-
-## Operator walkthrough
-
-These recordings follow a lab operator across **separate test identities**. Start with a disposable user in the private directory sandbox. The read-only agent and catalog editor already have their own grants. Creating a Samba account grants neither. Steps 8–10 have public browser links. The public Keycloak demo uses separate local accounts.
-
-The full acceptance lab requires the prerequisites above. The private LAM registrar, Showroom test realm, diagnostic callback and status viewer were separate operator checks. Running the acceptance command does not create these extra interfaces. The recordings omit password entry, session details and access tokens. The terminal clips show selected lines from actual test output.
-
-### 1. Create a synthetic user · Private LAM
-![LAM New user form before and after filling the disposable shoptrial record](docs/steps/create.gif)
-
-In LDAP Account Manager, open **Users → New user** in the dedicated Signup OU. Fill the synthetic name fields, set a unique test password and save. The registrar created the test record in Samba AD over LDAPS. The footage stops before password entry.
-
-### 2. Assign the Showroom group · Private LAM
-![Selecting the test user and returning to the Showroom group with that member](docs/steps/member.gif)
-
-Open **Showroom → Edit members**, select the test user, add it and save. Reopen the group to verify membership. Showroom has no administrative rights.
-
-### 3. Sign in with the Samba account · Private Keycloak
-![Private realm login and successful return to the test callback with credential entry omitted](docs/steps/adlogin.gif)
-
-Start the private browser client and sign in with the newly created user. The private realm uses read-only Samba federation. The callback validates the authorization response and exchanges the code using PKCE.
-
-### 4. Inspect the group claim · Private test callback
-![Expanding the verified group and the denied admin user-list result](docs/steps/claim.gif)
-
-Open **Inspect verified claim** in the test callback. The test verified the signature, issuer, audience and expiry, then checked the Showroom claim. The admin user-list request returned 401. AD owns membership. Keycloak maps it into the token. No Keycloak admin role was granted. We removed the membership and deleted the disposable user after verification.
-
-### 5. Review the [Cedar policy in Git](acceptance/chain/sidecar.py#L7-L11)
-![The baseline policy generator open in Vim with its call_tool rule selected](docs/steps/cedar.gif)
-
-In the baseline fixture, review the tool list and the condition for each permit rule. The write requires ChainWriters. Change policy through review and redeploy the fixture to apply it. The editor shows the policy source, and vMCP evaluates the generated rules.
-
-### 6. Call an allowed read · Private ToolHive vMCP
-![The read-only agent lists stock and weather tools and receives a successful stock read](docs/steps/read.gif)
-
-Switch to the lab's read-only agent. Initialize MCP, list tools and call stock_read. The recorded call returned 200 and the test checked the actor and fixture data. Earlier attempts on this retained lab returned 500 intermittently. This clip shows the successful check and does not establish reliability.
-
-### 7. Verify a denied write · Private ToolHive vMCP
-![Direct stock_flag call by the same read-only identity rejected with HTTP 403](docs/steps/deny.gif)
-
-Call stock_flag by its known name with the same identity. The tool was absent from discovery and the direct call returned 403. Hiding the tool alone would be insufficient.
-
-### 8. Refresh the [public ToolHive status page](https://toolhive.uklisty.dev/)
-![Custom ToolHive page refreshing its timestamp and showing two visible tools](docs/steps/status.gif)
-
-Use the intentionally public demo username `status-guest` and password `TwoTools-Preview-26` in the browser prompt. Refresh to see the latest readiness result, tool count and UTC check time. A private test client samples vMCP `tools/list`. Its sample expires after three minutes.
-
-The recording shows the private test. The public guest can only view status. This page cannot invoke tools, change permissions, edit Registry entries or administer ToolHive.
-
-### 9. Search the [public Guitar Co collection](https://guitarco.uklisty.dev/)
-![Filtering the six-guitar collection to Harbor](docs/steps/browse.gif)
-
-Enter Harbor in search. The hosted snapshot is read-only and uses fixture stock.
-
-### 10. Open [Harbor on the public shop](https://guitarco.uklisty.dev/guitars/GC-02)
-![Opening Harbor from the results to see its price and inventory](docs/steps/open.gif)
-
-Select the Harbor card. Check the SKU, price and available stock on the product page.
-
-### 11. Use Employee sign-in · Private interactive shop
-![Opening the employee entry from the phone-width header and reaching the signed-in editor](docs/steps/login.gif)
-
-Switch to the private shop preview. Select **Employee sign-in → Sign in with Keycloak**. This focused recording uses a temporary Keycloak editor with CatalogEditors membership. An ordinary account received 403. The public snapshot has no employee entry.
-
-### 12. Save a catalog edit · Private interactive shop
-![Changing Harbor to Harbor Studio and saving a price of 490.25 dollars](docs/steps/edit.gif)
-
-Select GC-02. Change the name and price, then save. The check confirmed both the PostgreSQL row and the updated private product page.
-
-### 13. Restore the fixture · Private interactive shop
-![Restoring the name Harbor and its original 489 dollar price](docs/steps/restore.gif)
-
-Restore Harbor and $489.00, then save again. The test reread PostgreSQL to verify both original values. The hosted snapshot did not change.
 
 ## Original Service discovery example
 

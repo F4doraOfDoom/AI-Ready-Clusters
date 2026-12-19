@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="260" viewBox="0 0 1120 260" role="img" aria-labelledby="title description">
+  <title id="title">AI Ready Clusters</title>
+  <desc id="description">Six nodes connect to a central cluster on a dark blue grid.</desc>
+  <defs>
+    <linearGradient id="ink">
+      <stop stop-color="#081224"/>
+      <stop offset="1" stop-color="#10324a"/>
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="10" r="1.4" fill="#90e5ef" opacity=".24"/>
+    </pattern>
+  </defs>
+  <rect width="1120" height="260" rx="20" fill="url(#ink)"/>
+  <rect x="740" width="360" height="260" fill="url(#grid)"/>
+  <path d="M55 65h65m9 0h13" stroke="#57ead3" stroke-width="6"/>
+  <text x="50" y="162" fill="#f1f7ff" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="84" letter-spacing="-3"><tspan fill="#60efda">AI</tspan> Ready Clusters</text>
+  <g transform="translate(924 130)" stroke-linejoin="round">
+    <path d="M-162 0h358M-75-130 75 130M75-130-75 130" stroke="#408e9d" stroke-width="2"/>
+    <path d="M-96 0-48-83H48L96 0 48 83H-48Z" fill="#0a2036" stroke="#389caa" stroke-width="3"/>
+    <path d="M-96 0H96M-48-83 48 83M48-83-48 83" stroke="#64ebd3" stroke-width="4"/>
+    <g fill="#0a2339" stroke="#96fff1" stroke-width="5">
+      <circle cx="-96" r="11"/><circle cx="96" r="11"/>
+      <circle cx="-48" cy="-83" r="11"/><circle cx="48" cy="-83" r="11"/>
+      <circle cx="-48" cy="83" r="11"/><circle cx="48" cy="83" r="11"/>
+    </g>
+    <path d="M0-38 33-19V19L0 38-33 19V-19Z" fill="#59e9d2" stroke="#0a2036" stroke-width="8"/>
+    <path d="M-27-16 0 0 27-16M0 0V32" fill="none" stroke="#0a485b" stroke-width="4"/>
+  </g>
+</svg>
