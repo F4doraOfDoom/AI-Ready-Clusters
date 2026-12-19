@@ -1,12 +1,14 @@
 # ![AI Ready Clusters](docs/banner.svg)
 
-Auto-Kube-MCP turns approved FastAPI routes into MCP tools. The Kubernetes lab tests who can call them and how rate limits apply.
+Guitar Co is a fictional guitar shop for testing how people and AI agents use six FastAPI services through Kubernetes, Keycloak and MCP.
 
-[Operator walkthrough](#operator-walkthrough) · [Test and setup](#test-this-repo) · [Lab architecture](#what-the-acceptance-test-proves) · [Service discovery](#how-it-works)
+[Operator walkthrough](#operator-walkthrough) · [Test and setup](#test-this-repo) · [Find the code](#find-the-code) · [Architecture](#what-the-acceptance-test-proves) · [Service discovery example](#how-it-works)
 
 ## Start here
 
-**Create a user, then give it a role.** All four public demos use **`test`** / **`12345678`**. Each has its own permissions. Guitar Co browsing needs no login.
+[Browse Guitar Co](https://guitarco.uklisty.dev/) without signing in. The public shop is a **read-only snapshot**. The [private lab](#test-this-repo) runs the full order workflow and employee editor with its own synthetic accounts.
+
+**Create a user, then give it a role.** The four public sign-in demos share the intentionally public login **`test`** / **`12345678`**. Each has its own permissions.
 
 1. [Create a fictional user in LAM](https://ad.uklisty.dev/templates/login.php). Leave `test` selected and enter `12345678`. Follow step 1 below and keep the username.
 2. [Assign the role in Keycloak](https://roles.uklisty.dev/admin/showroom/console/). Sign in as `test` with `12345678`. Under **Users**, search for the exact username. Allow a minute or two for the read-only directory import, then search again. Open **Groups → Join Group**, check **Showroom Viewers** and select **Join**. The next sign-in gets `showroom-viewer`. Choose **Leave** to revoke it. An existing token can remain valid for up to 75 seconds.
@@ -67,7 +69,7 @@ Call `stock_flag` directly as the same agent. It is missing from the tool list a
 
 Use the intentionally public demo username `test` and password `12345678` in the browser prompt. The clip shows the earlier private preview. Refresh the public page to see the latest readiness result, tool count and UTC check time. A private test client samples vMCP `tools/list`. Its sample expires after three minutes.
 
-The clip shows the private check. The public status page cannot run tools, change permissions or administer ToolHive Registry.
+The public status page cannot run tools, change permissions or administer ToolHive Registry.
 
 ### 9. Search the [public Guitar Co collection](https://guitarco.uklisty.dev/)
 ![Filtering the six-guitar collection to Harbor](docs/steps/browse.gif)
@@ -110,7 +112,21 @@ The runner creates a private K3s VM with temporary credentials and leaves your K
 - **Interactive shop** — use `KEEP_LAB=1` on the initial run and follow the [loopback preview](acceptance/README.md#guitar-co) and [cleanup](acceptance/README.md#cleanup) instructions.
 - **Browser options, versions and diagnostics** — see the [acceptance guide](acceptance/README.md).
 
+## Find the code
+
+The `acceptance/` directory contains both the application and the machinery that runs it. Start with the code for the part you want to change.
+
+| Area | Entry points |
+| --- | --- |
+| Guitar Co application | [FastAPI server](acceptance/shop/services.py), [order and payment rules](acceptance/shop/workflow.py), [PostgreSQL](acceptance/shop/storage.py) and [RabbitMQ events](acceptance/shop/events.py) |
+| Storefront and employee editor | [Browser assets](acceptance/shop/web/), [web server](acceptance/shop/webapp.py) and [employee access](acceptance/shop/employee.py) |
+| Identity and tools | [Keycloak realm](acceptance/keycloak/realm.py), [grant broker](acceptance/chain/broker.py), [approved shop operations](acceptance/shop/approved.py) and [MCP and Cedar configuration](acceptance/shop/configure.py) |
+| Tests | [Offline tests](acceptance/tests/), [baseline identity and quota checks](acceptance/chain/suite.py), [shop scenario](acceptance/shop/acceptance.py) and [browser checks](acceptance/shop/web_check.py) |
+| Optional deployments | [Read-only storefront](acceptance/storefront/README.md), [local-account console](acceptance/console/README.md) and [Auto-Kube-MCP discovery](examples/auto-kube-mcp/README.md) |
+
 ## What the acceptance test proves
+
+The [runner](acceptance/test-e2e) first checks a small stock and weather fixture. After that passes it switches the same disposable cluster to Guitar Co. The public sites stay separate.
 
 ```mermaid
 flowchart TD
@@ -139,26 +155,4 @@ The private [employee editor](acceptance/README.md#employee-catalog-access) requ
 
 ## How it works
 
-The [optional Service discovery lab](architecture.svg) runs separately from the acceptance test, which has its own explicit adapter. In this lab, a watcher tracks five named Services. The [weather Service](weather-service.yaml) opts in with port `http` and path `/openapi.json`. The adapter matches `GET /forecast` against [platform approvals](approvals.yaml) and publishes `weather__forecast` without changing FastAPI code.
-
-Only reviewed GET routes with supported inputs qualify. Review each for side effects. Register new Services in [policy](policy.py) and [RBAC](rbac.yaml). The watcher restricts destinations and rejects redirects. This example lacks per-user authorization, application TLS and enforced egress isolation. Keep it private.
-
-### Run on the local K3s lab
-
-Follow the [setup, tests and cleanup](AGENTS.md#optional-auto-kube-mcp-experiment) for an existing disposable Lima K3s lab with an external `labctl` wrapper. Expect five Services and six tools. With the loopback forward running, optionally register a persistent Codex connection under an unused name.
-
-```sh
-codex mcp add autokube --url http://127.0.0.1:18765/mcp
-```
-
-For a read-only phone preview, keep the forward open and run `python3 preview.py <Mac-Wi-Fi-IPv4>` with your private Wi-Fi address. Open the temporary link on the same /24. Use synthetic data on a trusted network only. The link uses plain HTTP. Never expose MCP or Kubernetes on the LAN.
-
-### Policy updates and revocation
-
-To restore the demo policy after an interrupted approval test, run this from the repository root with `LABCTL` pointing at the disposable lab wrapper.
-
-```sh
-"${LABCTL:-../labctl}" kubectl -n fastapi-mcp-demo apply -f - < approvals.yaml
-```
-
-Wait for ConfigMap projection and schema refresh before running `./test.sh` to verify restoration. An unhealthy kubelet can leave old approvals mounted. After withdrawing a rule, verify both the tool list and a direct call by its old name. In-flight requests cannot be recalled.
+The [Auto-Kube-MCP example](examples/auto-kube-mcp/README.md) shows automatic Service discovery in isolation. A watcher reads opt-in annotations and an adapter publishes only approved GET routes from five FastAPI apps. Guitar Co builds its own tool list from six OpenAPI schemas and an explicit operation list during setup. Running `./test-e2e` does not require the example.
