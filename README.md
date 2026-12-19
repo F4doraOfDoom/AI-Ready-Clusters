@@ -6,17 +6,24 @@ Auto-Kube-MCP turns approved FastAPI routes into MCP tools. The Kubernetes lab t
 
 ## Start here
 
-[Open the writable AD sandbox](https://ad.uklisty.dev/templates/login.php). Leave `signup-operator` selected and enter the intentionally public demo password `Showroom-Fixtures-26`.
+**Create a user, then give it a role.** Both logins below are intentionally public and shared.
+
+1. [Create a fictional user in LAM](https://ad.uklisty.dev/templates/login.php). Leave `signup-operator` selected and use `Showroom-Fixtures-26`. Follow step 1 below and keep the username.
+2. [Assign the role in Keycloak](https://roles.uklisty.dev/admin/showroom/console/). Sign in as `role-guide` with `Viewers-Only-26!`. Under **Users**, search for the exact username. Allow a minute or two for the read-only directory import, then search again. Open **Groups → Join Group**, check **Showroom Viewers** and select **Join**. The next sign-in gets `showroom-viewer`. Choose **Leave** to revoke it. An existing token can remain valid for up to 75 seconds.
+
+The role guest can only add or remove those eight directory users from **Showroom Viewers**. It cannot edit accounts, grant admin roles or give itself access. **Showroom** in LAM is a separate, optional AD group. Neither group grants MCP or Guitar Co editor access.
+
+**Clean up** after testing. Leave **Showroom Viewers**, then delete only your own test record under **Users** in LAM. Reusing a deleted username does not restore its Keycloak role.
 
 **Use fictional data and throwaway passwords only.** Everyone shares eight slots. Anyone with the demo login can create users, edit display names, delete records and change Showroom membership. There is no automatic reset. Records stay until a visitor deletes them or the owner resets the sandbox manually. The disposable lab has no durable backup. The sandbox allows six login attempts and 30 form submissions per minute across visitors. If you see HTTP 429, wait a minute.
 
-[Open the public Keycloak demo console](https://keycloak.uklisty.dev/admin/console-lab/console/). This instance uses local demo accounts only. The Samba AD sign-in in the walkthrough uses a separate private realm. The console does not grant access to the Guitar Co editor.
+[Separate local-account Keycloak console](https://keycloak.uklisty.dev/admin/console-lab/console/). This instance uses local demo accounts only. Use the role console above for Samba AD users. The console does not grant access to the Guitar Co editor.
 
 **Try the sign-in boundary** with the intentionally public fixture `console-guest` and password `SignIn-Only-26`. A successful login ends with **access denied**. This guest has no console permissions. It cannot see the Users list or edit the visitor. Editing the synthetic visitor requires a separate private administrator account.
 
 ## Operator walkthrough
 
-**Try steps 1–2 and 8–10 in your browser.** The other clips use private labs with separate identities. Creating a directory user grants neither agent access nor catalog editing rights.
+**Try steps 1–2 and 8–10 in your browser.** Steps 3–4 use a private diagnostic client. Other private labs have separate identities. Creating a directory user grants neither agent access nor catalog editing rights.
 
 The [acceptance test](#test-this-repo) creates its own fixtures. It does not install the LDAP Account Manager (LAM) registrar, Showroom realm, diagnostic callback or hosted status viewer. The clips omit credentials and show selected test output.
 
@@ -25,20 +32,20 @@ The [acceptance test](#test-this-repo) creates its own fixtures. It does not ins
 
 In **Users → New user**, pick an unused slot from `shoptrial` or `shopdemo1` through `shopdemo7`. Use that exact lowercase value for both the username and CN. Fill in fictional names, select **Set password** and save. Reopen the user to edit **Display name**.
 
-### 2. Assign the Showroom group · [Public LAM groups](https://ad.uklisty.dev/templates/lists/list.php?type=group)
+### 2. Optionally assign the Showroom group · [Public LAM groups](https://ad.uklisty.dev/templates/lists/list.php?type=group)
 ![Selecting the test user and returning to the Showroom group with that member](docs/steps/member.gif)
 
-After signing in, open **Showroom → Edit members**, add the user and save. Reopen the group to confirm, remove the member, then delete your test user from **Users**. Showroom grants no administrative rights. Steps 3–4 show how a separate private Keycloak realm reads the group on a fresh login.
+Open **Showroom → Edit members**, add your user and save. This clip shows AD membership only. To grant the application role, use the [Keycloak role console](https://roles.uklisty.dev/admin/showroom/console/) as described in [Start here](#start-here). Keep the record until you finish testing.
 
-### 3. Sign in with the Samba account · Private Keycloak
-![Private realm login and successful return to the test callback with credential entry omitted](docs/steps/adlogin.gif)
+### 3. Sign in with the Samba account · Private diagnostic client
+![Federated login and successful return to the test callback with credential entry omitted](docs/steps/adlogin.gif)
 
-Start the private browser client and sign in with the newly created user. The private realm uses read-only Samba federation. The callback validates the authorization response and exchanges the code using PKCE.
+Start the private browser client and sign in with the newly created user. The Showroom realm reads Samba AD over LDAPS. The callback validates the authorization response and exchanges the code using PKCE.
 
 ### 4. Inspect the group claim · Private test callback
 ![Expanding the verified group and the denied admin user-list result](docs/steps/claim.gif)
 
-Open **Inspect verified claim**. AD owns Showroom membership and Keycloak maps it into the token. The callback checked the signature, issuer, audience and expiry. The user could not list admin users. Remove the test membership and user afterward.
+Open **Inspect verified claim**. AD owns Showroom membership and Keycloak maps it into the token. The callback checked the signature, issuer, audience and expiry. The user could not list admin users. The separate `showroom_roles` claim reflects Keycloak membership in **Showroom Viewers**. After testing, remove your memberships and delete your test user.
 
 ### 5. Review the [Cedar policy in Git](acceptance/chain/sidecar.py#L7-L11)
 ![The baseline policy generator open in Vim with its call_tool rule selected](docs/steps/cedar.gif)
