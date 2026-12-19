@@ -6,10 +6,10 @@ Auto-Kube-MCP turns approved FastAPI routes into MCP tools. The Kubernetes lab t
 
 ## Start here
 
-**Create a user, then give it a role.** Both logins below are intentionally public and shared.
+**Create a user, then give it a role.** All four public demos use **`test`** / **`12345678`**. Each has its own permissions. Guitar Co browsing needs no login.
 
-1. [Create a fictional user in LAM](https://ad.uklisty.dev/templates/login.php). Leave `signup-operator` selected and use `Showroom-Fixtures-26`. Follow step 1 below and keep the username.
-2. [Assign the role in Keycloak](https://roles.uklisty.dev/admin/showroom/console/). Sign in as `role-guide` with `Viewers-Only-26!`. Under **Users**, search for the exact username. Allow a minute or two for the read-only directory import, then search again. Open **Groups → Join Group**, check **Showroom Viewers** and select **Join**. The next sign-in gets `showroom-viewer`. Choose **Leave** to revoke it. An existing token can remain valid for up to 75 seconds.
+1. [Create a fictional user in LAM](https://ad.uklisty.dev/templates/login.php). Leave `test` selected and enter `12345678`. Follow step 1 below and keep the username.
+2. [Assign the role in Keycloak](https://roles.uklisty.dev/admin/showroom/console/). Sign in as `test` with `12345678`. Under **Users**, search for the exact username. Allow a minute or two for the read-only directory import, then search again. Open **Groups → Join Group**, check **Showroom Viewers** and select **Join**. The next sign-in gets `showroom-viewer`. Choose **Leave** to revoke it. An existing token can remain valid for up to 75 seconds.
 
 The role guest can only add or remove those eight directory users from **Showroom Viewers**. It cannot edit accounts, grant admin roles or give itself access. **Showroom** in LAM is a separate, optional AD group. Neither group grants MCP or Guitar Co editor access.
 
@@ -19,7 +19,7 @@ The role guest can only add or remove those eight directory users from **Showroo
 
 [Separate local-account Keycloak console](https://keycloak.uklisty.dev/admin/console-lab/console/). This instance uses local demo accounts only. Use the role console above for Samba AD users. The console does not grant access to the Guitar Co editor.
 
-**Try the sign-in boundary** with the intentionally public fixture `console-guest` and password `SignIn-Only-26`. A successful login ends with **access denied**. This guest has no console permissions. It cannot see the Users list or edit the visitor. Editing the synthetic visitor requires a separate private administrator account.
+**Try the sign-in boundary** with the intentionally public fixture `test` and password `12345678`. A successful login ends with **access denied**. This guest has no console permissions. It cannot see the Users list or edit the visitor. Editing the synthetic visitor requires a separate private administrator account.
 
 ## Operator walkthrough
 
@@ -65,7 +65,7 @@ Call `stock_flag` directly as the same agent. It is missing from the tool list a
 ### 8. Refresh the [public ToolHive status page](https://toolhive.uklisty.dev/)
 ![Custom ToolHive page refreshing its timestamp and showing two visible tools](docs/steps/status.gif)
 
-Use the intentionally public demo username `status-guest` and password `TwoTools-Preview-26` in the browser prompt. Refresh to see the latest readiness result, tool count and UTC check time. A private test client samples vMCP `tools/list`. Its sample expires after three minutes.
+Use the intentionally public demo username `test` and password `12345678` in the browser prompt. The clip shows the earlier private preview. Refresh the public page to see the latest readiness result, tool count and UTC check time. A private test client samples vMCP `tools/list`. Its sample expires after three minutes.
 
 The clip shows the private check. The public status page cannot run tools, change permissions or administer ToolHive Registry.
 
