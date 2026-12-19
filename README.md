@@ -6,25 +6,29 @@ Auto-Kube-MCP turns approved FastAPI routes into MCP tools. The Kubernetes lab t
 
 ## Start here
 
+[Open the writable AD sandbox](https://ad.uklisty.dev/templates/login.php). Leave `signup-operator` selected and enter the intentionally public demo password `Showroom-Fixtures-26`.
+
+**Use fictional data and throwaway passwords only.** Everyone shares eight slots. Anyone with the demo login can create users, edit display names, delete records and change Showroom membership. All slots clear together every 30 minutes. The sandbox allows six login attempts and 30 form submissions per minute across visitors. If you see HTTP 429, wait a minute.
+
 [Open the public Keycloak demo console](https://keycloak.uklisty.dev/admin/console-lab/console/). This instance uses local demo accounts only. The Samba AD sign-in in the walkthrough uses a separate private realm. The console does not grant access to the Guitar Co editor.
 
 **Try the sign-in boundary** with the intentionally public fixture `console-guest` and password `SignIn-Only-26`. A successful login ends with **access denied**. This guest has no console permissions. It cannot see the Users list or edit the visitor. Editing the synthetic visitor requires a separate private administrator account.
 
 ## Operator walkthrough
 
-**Try steps 8–10 in your browser.** The other clips use private labs with separate identities. Creating a directory user grants neither agent access nor catalog editing rights.
+**Try steps 1–2 and 8–10 in your browser.** The other clips use private labs with separate identities. Creating a directory user grants neither agent access nor catalog editing rights.
 
 The [acceptance test](#test-this-repo) creates its own fixtures. It does not install the LDAP Account Manager (LAM) registrar, Showroom realm, diagnostic callback or hosted status viewer. The clips omit credentials and show selected test output.
 
-### 1. Create a synthetic user · Private LAM
+### 1. Create a synthetic user · [Public LAM sandbox](https://ad.uklisty.dev/templates/login.php)
 ![LAM New user form before and after filling the disposable shoptrial record](docs/steps/create.gif)
 
-In LAM, open **Users → New user** in the dedicated Signup OU. Fill the synthetic name fields, set a unique test password and save. The registrar created the test record in Samba AD over LDAPS. The footage stops before password entry.
+In **Users → New user**, pick an unused slot from `shoptrial` or `shopdemo1` through `shopdemo7`. Use that exact lowercase value for both the username and CN. Fill in fictional names, select **Set password** and save. Reopen the user to edit **Display name**.
 
-### 2. Assign the Showroom group · Private LAM
+### 2. Assign the Showroom group · [Public LAM groups](https://ad.uklisty.dev/templates/lists/list.php?type=group)
 ![Selecting the test user and returning to the Showroom group with that member](docs/steps/member.gif)
 
-Open **Showroom → Edit members**, select the test user, add it and save. Reopen the group to verify membership. Showroom has no administrative rights.
+After signing in, open **Showroom → Edit members**, add the user and save. Reopen the group to confirm, remove the member, then delete your test user from **Users**. Showroom grants no administrative rights. Steps 3–4 show how a separate private Keycloak realm reads the group on a fresh login.
 
 ### 3. Sign in with the Samba account · Private Keycloak
 ![Private realm login and successful return to the test callback with credential entry omitted](docs/steps/adlogin.gif)
