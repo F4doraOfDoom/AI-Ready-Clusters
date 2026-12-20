@@ -69,7 +69,7 @@ class Release(unittest.TestCase):
 
     def test_standalone_release_and_overwrite_protection(self):
         sums = (self.output / "SHA256SUMS").read_text().splitlines()
-        self.assertEqual(len(sums), 4)
+        self.assertEqual(len(sums), 5)
         attempt = subprocess.run(
             self.command, cwd=self.home, env=self.env, capture_output=True
         )

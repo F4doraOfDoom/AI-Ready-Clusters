@@ -2,7 +2,8 @@
 
 import json
 from library import ns, run, verify_owner
-from approved import role, systems
+from approved import systems
+from cedar_permissions import compile_permissions
 from bindings import compile_system
 
 
@@ -12,7 +13,6 @@ def configure(conf):
     ag = conf["aggregation"]
     ag["tools"] = []
     ag["conflictResolutionConfig"]["priorityOrder"] = systems
-    acl = conf["incomingAuth"]["authz"]["policies"] = []
     tools = {}
     for i, system in enumerate(systems):
         # The application pod reads its own standard /openapi.json over loopback.
@@ -31,15 +31,6 @@ def configure(conf):
             )
         )
         tools[system] = compile_system(system, spec)
-        for name, operation in tools[system].items():
-            method = operation["method"]
-            if method == "GET":
-                permit = '(principal in THVGroup::"AllReads" || (principal has claim_azp && principal.claim_azp == "human"))'
-            else:
-                permit = 'principal in THVGroup::"' + role(system, method) + '"'
-            acl.append(
-                f'permit(principal, action == Action::"call_tool", resource == Tool::"{name}") when {{ {permit} }};'
-            )
         ag["tools"].append(dict(workload=system, filter=list(tools[system])))
         conf["backends"].append(
             dict(
@@ -49,6 +40,11 @@ def configure(conf):
             )
         )
         print(system, "approved", list(tools[system]))
+    conf["incomingAuth"]["authz"]["policies"] = compile_permissions({
+        name: operation["method"]
+        for backend in tools.values()
+        for name, operation in backend.items()
+    })
     return {
         "fixture.py": open("translate.py").read(),
         "bindings.json": json.dumps(tools),
