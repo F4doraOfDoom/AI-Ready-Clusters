@@ -4,10 +4,10 @@
 # ///
 """Check the public Guitar Co MCP endpoint from outside the cluster.
 
-Run with --anonymous for the bearer challenge only. Otherwise enter a newly
-issued 90-second read token at the hidden terminal prompt. The optional
---quota check consumes a fresh Catalog allowance. This client never renews
-a token, retries an operation or prints a response body.
+Run with --anonymous for the challenge and any advertised metadata.
+Otherwise enter a fresh 90-second read token at the hidden terminal prompt.
+The optional --quota check consumes a fresh Catalog allowance. This client
+never renews a token, retries an operation or prints a response body.
 """
 
 import asyncio

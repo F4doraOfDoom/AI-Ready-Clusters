@@ -16,6 +16,7 @@
 !/examples/outside-agent/check.py
 !/examples/outside-agent/test_check.py
 !/examples/outside-agent/README.md
+!/examples/outside-agent/reader.gif
 !/examples/auto-kube-mcp/
 !/examples/auto-kube-mcp/.gitignore
 

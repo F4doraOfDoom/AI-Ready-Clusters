@@ -6,24 +6,33 @@ Connect an outside agent to Guitar Co, a fictional guitar shop on Kubernetes. As
 
 ## Start here
 
-**Live MCP endpoint** · `https://mcp.uklisty.dev/mcp` · Streamable HTTP
+**Live endpoint** · `https://mcp.uklisty.dev/mcp` · Streamable HTTP
 
-The endpoint accepts a short-lived bearer token from a privately enrolled read agent. Anyone can check the sign-in challenge. The MCP host has no public agent sign-up, browser login or renewal endpoint. The browser demo logins below grant no MCP access.
+Use a **named Guitar Co reader** to sign in through Codex. The public shop and directory logins do not grant MCP access. This demo currently has one privately enrolled verification reader. There is no public signup. Without a reader, you can still [check discovery](#check-discovery-without-an-account) or [run the private lab](#test-this-repo).
 
-### 1. Check the endpoint and supply a read token
+![A successful Keycloak sign-in followed by six read tools and a live inventory_items result of three units for GC-01](examples/outside-agent/reader.gif)
 
-From a checkout on the client computer, use [uv](https://docs.astral.sh/uv/) with Python 3.12. No Kubernetes account is needed. The first command installs the Python client dependencies in uv’s cache.
+*Recorded output from the Codex MCP transport check over public HTTPS. The recording starts after sign-in. The client ran on the host Mac. A separate network remains untested.*
 
-```sh
-uv run examples/outside-agent/check.py --anonymous
+### 1. Sign in from Codex
+
+Use a Codex CLI profile signed in for model access. The tested build is `0.179.0-alpha.5.1`. In `~/.codex/config.toml`, put the callback setting at the top level, before any tables. Add the two tables once. If you already have a server named `guitar`, use a separate profile.
+
+```toml
+mcp_oauth_callback_port = 19975
+
+[mcp_servers.guitar]
+url = "https://mcp.uklisty.dev/mcp"
+scopes = ["openid"]
+
+[mcp_servers.guitar.oauth]
+client_id = "guitar-codex"
 ```
 
-Expect **HTTP 401** and a Guitar Co bearer challenge. The check also validates both discovery documents if the server advertises them. Without an enrolled identity, stop here or try the [private lab](#test-this-repo). With one, have your credential provider inject a fresh 90-second Keycloak access token for audience `vmcp` into `GUITAR_MCP_TOKEN` for the Codex process. Keep the token out of prompts, URLs, shell history, project files and logs.
-
-Register the URL once in a trusted Codex profile with the name `guitar` available. Codex saves the variable name. Only the second command needs the injected environment.
+Run both commands on the computer with your browser. Complete the Keycloak form that Codex opens. Keep port 19975 free on loopback. No Kubernetes credentials, client secret or copied token are needed.
 
 ```sh
-codex mcp add guitar --url https://mcp.uklisty.dev/mcp --bearer-token-env-var GUITAR_MCP_TOKEN
+codex mcp login guitar
 codex
 ```
 
@@ -31,48 +40,46 @@ codex
 
 Ask Codex **“List the tools on guitar. Call inventory_items with no arguments and tell me the stock for GC-01.”**
 
-The read identity sees `inventory_items`, `catalog_items`, `orders_status`, `payments_status`, `fulfillment_status` and `delivery_status`. Inventory returns six SKUs. In a verified Codex model turn, the tool returned 3 units of GC-01 and Codex reported 3. Check the current value on each run.
+Expect `inventory_items`, `catalog_items`, `orders_status`, `payments_status`, `fulfillment_status` and `delivery_status`. Open the tool result to check the stock against the answer. Stock can change.
 
-### 3. Check the denied write and quota
+### 3. Check the write boundary and quota
 
-Run the [standalone MCP check](examples/outside-agent/check.py) with a fresh read token at the hidden terminal prompt. It checks discovery and inventory, then sends an inert direct request for the unlisted `inventory_reserve`. The server must return **403**. No reservation is created.
+The reader has no reservation tool. The [protocol check](examples/outside-agent/README.md#denial-and-quota-checks) also verified that calling `inventory_reserve` directly returned **403** without changing stock.
 
-```sh
-uv run examples/outside-agent/check.py
-```
-
-To include the quota test, run the following **instead**. It waits for a new minute before prompting. Use an idle test identity because this consumes its Catalog allowance.
-
-```sh
-uv run examples/outside-agent/check.py --quota
-```
-
-Three `catalog_items` calls succeed. Envoy limits the fourth downstream request. The MCP POST still returns **HTTP 200**, with `isError: true` and error `429` in the tool result. This limit applies to API calls, independently of connecting or listing tools.
+To try the quota, use an idle demo minute and ask Codex **“Call catalog_items four times in sequence with empty arguments. Stop at the first error and report it. Do not retry.”** The first three calls normally succeed. The fourth reaches Envoy’s downstream limit. MCP returns HTTP 200 with `isError: true` and `429` in the result. Connecting and listing tools do not consume this quota.
 
 ### 4. Read again after expiry
 
-**Today** the private issuer must supply another bearer. Start Codex again with the replacement injected and repeat the inventory read. The checker never stores or renews credentials.
+Wait about 100 seconds after the first read. In the **same conversation**, ask **“Call inventory_items again for GC-01. Use a fresh tool call.”** Verify a new tool event. Codex can renew the 90-second token while the reader session is active. The demo allows five minutes of inactivity and ten minutes total before a new sign-in. In the [public HTTPS test](examples/outside-agent/README.md), two model turns returned 3 units each, 102 seconds apart, after one browser login.
 
-**Browser sign-in is staged privately.** In the disposable lab, Codex and Keycloak completed browser sign-in with PKCE. The same Codex thread read inventory again after the first token expired, without another sign-in. A separate HTTPS preflight connected the dedicated reader realm to the running shop. Public browser sign-in and an independent off-network run are still pending. [See the verification record](examples/outside-agent/README.md).
+Run `codex mcp logout guitar` when finished. Unattended agents use a separate [workload credential](examples/outside-agent/README.md#existing-workload-clients).
 
-Unattended agents need their own scoped workload identities and a trusted token provider. A human browser session or shared shop login cannot substitute for that setup.
+### Check discovery without an account
+
+From this checkout, use [uv](https://docs.astral.sh/uv/) with Python 3.12. The first run downloads the client dependencies.
+
+```sh
+uv run examples/outside-agent/check.py --anonymous
+```
+
+Expect a **401** bearer challenge and successful validation of the [protected resource](https://mcp.uklisty.dev/.well-known/oauth-protected-resource/mcp) and [authorization server](https://mcp.uklisty.dev/.well-known/oauth-authorization-server/realms/agents).
 
 ## How it works
 
 ```mermaid
 flowchart TD
-    KC["Private Keycloak"] -->|"Short-lived read token"| C["Codex or MCP SDK"]
-    C -->|"HTTPS · /mcp"| T["Cloudflare Tunnel"]
-    T -->|"Verified origin TLS"| E["Envoy · agent token check"]
-    E --> V["ToolHive vMCP · Cedar"]
-    V <-->|"Exchange for API audience"| KC
+    C["Codex"] -->|"HTTPS"| T["Cloudflare Tunnel"]
+    T -->|"Verified origin TLS"| E["MCP and sign-in gateway"]
+    E <-->|"Browser login · PKCE · renewal"| K["Keycloak reader realm"]
+    E -->|"Bearer on /mcp"| V["ToolHive vMCP · Cedar"]
+    V <-->|"Exchange for API audience"| K
     V --> A["Approved OpenAPI adapters"]
-    A --> G["Private Envoy · API token and quota"]
+    A --> G["Private Envoy · identity and quotas"]
     G --> Q["Rate Limit Service + Redis"]
     G --> F["Guitar Co · six FastAPI services"]
 ```
 
-ToolHive vMCP evaluates Cedar at discovery and again on direct calls. The adapters translate [approved operations](stack/shop/approved.py) into HTTP requests. Keycloak exchanges the agent token for a `guitar-api` token. Private Envoy checks that token, applies quotas and removes the Authorization header before forwarding to FastAPI. ToolHive Registry stays private. Codex uses the configured URL and asks vMCP for its tools.
+Codex discovers tools through vMCP. ToolHive Registry stays private. Keycloak issues a token for the reader gateway. vMCP checks it, applies Cedar at discovery and on direct calls, then exchanges it for an API token. The adapters translate [approved operations](stack/shop/approved.py) into HTTP requests. Envoy verifies the API token, checks quotas and removes the authorization header before forwarding to FastAPI.
 
 ## Guitar Co
 
