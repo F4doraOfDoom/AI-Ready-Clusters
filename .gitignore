@@ -12,6 +12,9 @@
 !/docs/steps/*.gif
 
 !/examples/
+!/examples/outside-agent/
+!/examples/outside-agent/check.py
+!/examples/outside-agent/README.md
 !/examples/auto-kube-mcp/
 !/examples/auto-kube-mcp/.gitignore
 
