@@ -57,7 +57,7 @@ Start the private browser client and sign in with the newly created user. The Sh
 
 Open **Inspect verified claim**. AD owns Showroom membership and Keycloak maps it into the token. The callback checked the signature, issuer, audience and expiry. The user could not list admin users. The separate `showroom_roles` claim reflects Keycloak membership in **Showroom Viewers**. After testing, remove your memberships and delete your test user.
 
-### 5. Review the [Cedar policy in Git](stack/chain/sidecar.py#L23-L33)
+### 5. Review the [Guitar Co Cedar permissions](stack/shop/cedar-permissions.json)
 ![The baseline policy generator open in Vim with its call_tool rule selected](docs/steps/cedar.gif)
 
 In the baseline fixture, review the tool list and the condition for each permit rule. The write requires ChainWriters. Change policy through review and redeploy the fixture to apply it. The editor shows the policy source, and vMCP evaluates the generated rules.

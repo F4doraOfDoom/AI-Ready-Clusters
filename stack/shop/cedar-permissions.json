@@ -1,0 +1,16 @@
+{
+  "catalog_items": ["AllReads", "@human"],
+  "inventory_items": ["AllReads", "@human"],
+  "inventory_reserve": ["Reservations"],
+  "inventory_release": ["Reservations"],
+  "orders_status": ["AllReads", "@human"],
+  "orders_create": ["ChainWriters"],
+  "payments_status": ["AllReads", "@human"],
+  "payments_authorize": ["ChainWriters"],
+  "payments_capture": ["ChainWriters"],
+  "payments_void": ["ChainWriters"],
+  "payments_refund": ["ChainWriters"],
+  "fulfillment_status": ["AllReads", "@human"],
+  "delivery_status": ["AllReads", "@human"],
+  "delivery_dispatch": ["ChainWriters"]
+}

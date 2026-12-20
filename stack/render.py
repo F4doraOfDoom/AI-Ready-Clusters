@@ -2,12 +2,13 @@
 
 import argparse
 import hashlib
+import json
 from pathlib import Path
 
 import yaml
 
 from chain import sidecar
-from shop import approved, stores as data_stores, workloads
+from shop import approved, cedar_permissions, stores as data_stores, workloads
 
 APPS = "guitar-shop"
 STACK = Path(__file__).resolve().parent
@@ -122,6 +123,14 @@ def render(destination: Path) -> None:
         name: yaml.safe_dump_all(build(), sort_keys=False).encode()
         for name, build in steps.items()
     }
+    # This is reviewed input to chain-config, not a Kubernetes manifest.
+    operations = {
+        f"{system}_{operation}": method
+        for system in approved.systems
+        for operation, method in approved.ops(system)
+    }
+    policies = cedar_permissions.compile_permissions(operations)
+    files["cedar-policies.json"] = (json.dumps(policies, indent=2) + "\n").encode()
     checksums = "".join(
         f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in files.items()
     )
