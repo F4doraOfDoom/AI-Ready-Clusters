@@ -18,7 +18,7 @@ From a checkout on the client computer, use [uv](https://docs.astral.sh/uv/) wit
 uv run examples/outside-agent/check.py --anonymous
 ```
 
-Expect **HTTP 401** and a Guitar Co bearer challenge. Without an enrolled identity, stop here or try the [private lab](#test-this-repo). With one, have your credential provider inject a fresh 90-second Keycloak access token for audience `vmcp` into `GUITAR_MCP_TOKEN` for the Codex process. Keep the token out of prompts, URLs, shell history, project files and logs.
+Expect **HTTP 401** and a Guitar Co bearer challenge. The check also validates both discovery documents if the server advertises them. Without an enrolled identity, stop here or try the [private lab](#test-this-repo). With one, have your credential provider inject a fresh 90-second Keycloak access token for audience `vmcp` into `GUITAR_MCP_TOKEN` for the Codex process. Keep the token out of prompts, URLs, shell history, project files and logs.
 
 Register the URL once in a trusted Codex profile with the name `guitar` available. Codex saves the variable name. Only the second command needs the injected environment.
 
@@ -31,7 +31,7 @@ codex
 
 Ask Codex **“List the tools on guitar. Call inventory_items with no arguments and tell me the stock for GC-01.”**
 
-The read identity sees `inventory_items`, `catalog_items`, `orders_status`, `payments_status`, `fulfillment_status` and `delivery_status`. Inventory returns six SKUs. The verified read returned 3 units of GC-01. Check the returned value on each run.
+The read identity sees `inventory_items`, `catalog_items`, `orders_status`, `payments_status`, `fulfillment_status` and `delivery_status`. Inventory returns six SKUs. In a verified Codex model turn, the tool returned 3 units of GC-01 and Codex reported 3. Check the current value on each run.
 
 ### 3. Check the denied write and quota
 
@@ -53,7 +53,7 @@ Three `catalog_items` calls succeed. Envoy limits the fourth downstream request.
 
 **Today** the private issuer must supply another bearer. Start Codex again with the replacement injected and repeat the inventory read. The checker never stores or renews credentials.
 
-**Browser sign-in and renewal are a private prototype.** In an isolated test, Codex generated the Keycloak sign-in URL. A named demo reader followed it in Chrome. A pre-registered client used authorization code with PKCE (S256) and one exact loopback callback. Codex discovered the same six tools, read inventory and received a new token after the original expired. The next read succeeded on the same thread without another sign-in. [What was tested and what publishing would require](examples/outside-agent/README.md).
+**Browser sign-in is staged privately.** In the disposable lab, Codex and Keycloak completed browser sign-in with PKCE. The same Codex thread read inventory again after the first token expired, without another sign-in. A separate HTTPS preflight connected the dedicated reader realm to the running shop. Public browser sign-in and an independent off-network run are still pending. [See the verification record](examples/outside-agent/README.md).
 
 Unattended agents need their own scoped workload identities and a trusted token provider. A human browser session or shared shop login cannot substitute for that setup.
 

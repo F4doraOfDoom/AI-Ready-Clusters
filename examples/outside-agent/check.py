@@ -25,7 +25,12 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 HOST = "mcp.uklisty.dev"
-URL = f"https://{HOST}/mcp"
+ORIGIN = f"https://{HOST}"
+URL = ORIGIN + "/mcp"
+RESOURCE_METADATA = ORIGIN + "/.well-known/oauth-protected-resource/mcp"
+AUTH_METADATA = ORIGIN + "/.well-known/oauth-authorization-server/realms/agents"
+ISSUER = ORIGIN + "/realms/agents"
+OIDC = ISSUER + "/protocol/openid-connect/"
 READS = {
     "catalog_items",
     "inventory_items",
@@ -43,12 +48,19 @@ def require(condition):
 
 def client(posts, token=None):
     async def pin(request):
-        require(str(request.url) == URL and request.headers["host"] == HOST)
-        require(request.method in {"GET", "POST", "DELETE"})
+        require(request.headers["host"] == HOST)
+        if token is None:
+            require("authorization" not in request.headers)
+            require(
+                (request.method, str(request.url))
+                in {("POST", URL), ("GET", RESOURCE_METADATA), ("GET", AUTH_METADATA)}
+            )
+        else:
+            require(str(request.url) == URL and request.method in {"GET", "POST", "DELETE"})
         request.headers.pop("cookie", None)
 
     async def record(response):
-        require(not response.is_redirect)
+        require(not response.is_redirect and "location" not in response.headers)
         if response.request.method == "POST":
             posts.append(response.status_code)
 
@@ -65,21 +77,103 @@ def client(posts, token=None):
     )
 
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    require(len(fields) == len(pairs))
+    return fields
+
+
+def advertises_metadata(headers):
+    # Only two supported challenges. Neither permits commas or escapes inside
+    # quoted values, additional authentication schemes, or repeated parameters.
+    values = headers.get_list("www-authenticate")
+    require(len(values) == 1)
+    scheme, _, params = values[0].partition(" ")
+    require(scheme.lower() == "bearer")
+    fields = []
+    for part in params.split(","):
+        match = re.fullmatch(r'(realm|resource_metadata)\s*=\s*"([^"]*)"', part.strip())
+        require(match)
+        fields.append(match.groups())
+    attrs = unique_fields(fields)
+    require(attrs.get("realm") == "Guitar Co MCP")
+    if "resource_metadata" not in attrs:
+        return False
+    require(attrs["resource_metadata"] == RESOURCE_METADATA)
+    return True
+
+
+async def document(http, url):
+    async with http.stream("GET", url, headers={"Accept": "application/json"}) as response:
+        require(response.status_code == 200)
+        media_type = response.headers.get("content-type", "").split(";", 1)[0]
+        require(media_type.strip().lower() == "application/json")
+        raw = bytearray()
+        async for chunk in response.aiter_bytes():
+            require(len(raw) + len(chunk) <= 32768)
+            raw.extend(chunk)
+    data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
+    require(isinstance(data, dict))
+    return data
+
+
+async def verify_metadata(http):
+    # Compare advertised URLs as data. Never follow URLs from a response.
+    resource = await document(http, RESOURCE_METADATA)
+    require(
+        resource
+        == {
+            "resource": URL,
+            "authorization_servers": [ISSUER],
+            "scopes_supported": ["openid"],
+            "bearer_methods_supported": ["header"],
+        }
+    )
+    server = await document(http, AUTH_METADATA)
+    expected = {
+        "issuer": ISSUER,
+        "authorization_endpoint": OIDC + "auth",
+        "token_endpoint": OIDC + "token",
+        "jwks_uri": OIDC + "certs",
+        "grant_types_supported": ["authorization_code", "refresh_token"],
+        "response_types_supported": ["code"],
+        "code_challenge_methods_supported": ["S256"],
+        "token_endpoint_auth_methods_supported": ["none"],
+        "scopes_supported": ["openid"],
+    }
+    # The issuer may advertise several subject types and signing algorithms.
+    # No registration, administration or additional endpoint is permitted.
+    for key, needed in (
+        ("id_token_signing_alg_values_supported", "RS256"),
+        ("subject_types_supported", "public"),
+    ):
+        values = server.pop(key, None)
+        require(isinstance(values, list) and all(isinstance(item, str) for item in values))
+        require(needed in values and len(values) == len(set(values)))
+    require(server.pop("authorization_response_iss_parameter_supported", None) is True)
+    require(server == expected)
+
+
 async def challenge():
     # Use a separate, anonymous client before asking the user for any token.
     async with client([]) as http:
-        response = await http.post(
-            URL, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
-        )
-        require(response.status_code == 401)
-        require(response.headers.get("www-authenticate") == 'Bearer realm="Guitar Co MCP"')
-        require(
-            "no-store"
-            in {
-                value.strip().lower()
-                for value in response.headers.get("cache-control", "").split(",")
-            }
-        )
+        async with http.stream(
+            "POST", URL, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+        ) as response:
+            require(response.status_code == 401)
+            metadata = advertises_metadata(response.headers)
+            require(
+                "no-store"
+                in {
+                    value.strip().lower()
+                    for value in response.headers.get("cache-control", "").split(",")
+                }
+            )
+        if metadata:
+            await verify_metadata(http)
+            print(
+                "PASS protected resource and authorization server metadata match the approved configuration."
+            )
         print("PASS anonymous request received the Guitar Co MCP bearer challenge (401).")
 
 
